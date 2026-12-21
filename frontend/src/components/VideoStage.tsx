@@ -2,6 +2,7 @@ import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'rea
 import type { CSSProperties, PointerEvent, KeyboardEvent, RefObject } from 'react'
 import type { Frame, Line, Point, Annotation, FocusRegion, Crossing } from '../types'
 import { clamp,frameAt,pixelLine,indexCrossings,crossingDirectionAt } from '../lib/geometry'
+import { PALETTE, LABEL_FONT } from '../lib/palette'
 
 type Props={
  url:string;videoRef:RefObject<HTMLVideoElement|null>;line:Line;frames:Frame[];crossings:readonly Crossing[];selected:number|null;
@@ -9,6 +10,14 @@ type Props={
  onReady:(video:HTMLVideoElement)=>void;onError:()=>void;onTime:(time:number)=>void;
  onPlaying:(playing:boolean)=>void;onLine:(line:Line)=>void;onCommit:(line:Line)=>void;onSelect:(id:number|null)=>void;
  focusRegion:FocusRegion|null;editingFocus:boolean;onFocus:(region:FocusRegion)=>void;
+}
+function drawTag(ctx:CanvasRenderingContext2D,x:number,y:number,label:string,color:string,filled:boolean){
+ ctx.font=LABEL_FONT
+ const tw=ctx.measureText(label).width+10,th=16,ly=y-th>=0?y-th:y
+ ctx.fillStyle=filled?color:PALETTE.chip
+ ctx.fillRect(x,ly,tw,th)
+ ctx.fillStyle=filled?PALETTE.ink:PALETTE.neutralLabel
+ ctx.fillText(label,x+5,ly+11.5)
 }
 export function VideoStage(props:Props){
  const {url,videoRef,line,locked}=props
@@ -51,7 +60,7 @@ export function VideoStage(props:Props){
      if(p.selected!==null&&p.selected!==annotation.track_id)continue
      const kp=annotation.pose
      if(!kp)continue
-     const groups:[string,number[][]][]=[['#e1e6e7',[[5,6],[5,11],[6,12],[11,12]]],['#a6cda4',[[5,7],[7,9],[11,13],[13,15]]],['#bca3ca',[[6,8],[8,10],[12,14],[14,16]]]]
+     const groups:[string,number[][]][]=[[PALETTE.pose.torso,[[5,6],[5,11],[6,12],[11,12]]],[PALETTE.pose.left,[[5,7],[7,9],[11,13],[13,15]]],[PALETTE.pose.right,[[6,8],[8,10],[12,14],[14,16]]]]
      ctx.lineCap='round'
      for(const [color,edges] of groups){
        ctx.strokeStyle=color;ctx.lineWidth=2
@@ -61,43 +70,49 @@ export function VideoStage(props:Props){
    }
    if(p.showCandidates&&frame?.candidates)for(const candidate of frame.candidates){
      const [x1,y1,x2,y2]=candidate.xyxy
-     ctx.setLineDash([5,4]);ctx.strokeStyle='rgba(210,224,231,.65)';ctx.lineWidth=1
+     ctx.setLineDash([4,4]);ctx.strokeStyle=PALETTE.candidate;ctx.lineWidth=1
      ctx.strokeRect(x1*sx,y1*sy,(x2-x1)*sx,(y2-y1)*sy);ctx.setLineDash([])
-     if(p.showIds){ctx.font='9px "JetBrains Mono", monospace';ctx.fillStyle='rgba(12,18,23,.85)';ctx.fillRect(x1*sx,y1*sy,42,13);ctx.fillStyle='#dce6eb';ctx.fillText('?',x1*sx+3,y1*sy+10);ctx.fillText(Math.round(candidate.confidence*100)+'%',x1*sx+13,y1*sy+10)}
+     if(p.showIds){ctx.font=LABEL_FONT;const label='? '+Math.round(candidate.confidence*100)+'%',tw=ctx.measureText(label).width+8;ctx.fillStyle=PALETTE.chip;ctx.fillRect(x1*sx,y1*sy-15,tw,15);ctx.fillStyle='rgba(255,255,255,.7)';ctx.fillText(label,x1*sx+4,y1*sy-4)}
    }
+   let chosen:{x:number;y:number;bw:number;bh:number;label:string;color:string;direction:string|null}|null=null
    if(frame) for(const person of frame.people){
      const [a,b,d,e]=person.xyxy
      const x=a*sx,y=b*sy,bw=(d-a)*sx,bh=(e-b)*sy
      const selected=p.selected===person.track_id
      const direction=crossingDirectionAt(latestIndex.current,person.track_id,frame.timestamp)
-     // Keep the established ice/amber palette reserved for confirmed events.
-     const color=direction==='IN'?'#A8D4EE':direction==='OUT'?'#E5BA79':'#e7f1f7'
+     // A person takes the IN or OUT colour once their crossing is confirmed
+     // at the playhead, matching the counters. Uncrossed people stay neutral.
+     const color=direction==='IN'?PALETTE.in:direction==='OUT'?PALETTE.out:PALETTE.neutral
+     const fill=direction==='IN'?PALETTE.inFill:direction==='OUT'?PALETTE.outFill:null
      if(p.showBoxes||selected){
-       // Dark backing improves contrast against bright footage. A separate
-       // white outline marks selection without hiding the crossing direction.
-       if(selected){ctx.strokeStyle='#ffffff';ctx.lineWidth=1.5;ctx.strokeRect(x-2,y-2,bw+4,bh+4)}
-       ctx.strokeStyle='rgba(10,15,18,.65)';ctx.lineWidth=direction?4:2.5;ctx.strokeRect(x,y,bw,bh)
-       ctx.strokeStyle=direction||selected?color:'rgba(231,241,247,.85)'
-       ctx.lineWidth=selected?2.5:direction?2:1.2
-       ctx.strokeRect(x,y,bw,bh)
-       if(selected&&!p.showMasks){ctx.fillStyle='rgba(255,255,255,.08)';ctx.fillRect(x,y,bw,bh)}
+       if(fill&&!p.showMasks){ctx.fillStyle=fill;ctx.fillRect(x,y,bw,bh)}
+       ctx.strokeStyle=PALETTE.halo;ctx.lineWidth=direction?4:3;ctx.strokeRect(x,y,bw,bh)
+       ctx.strokeStyle=color;ctx.lineWidth=direction?2:1;ctx.strokeRect(x,y,bw,bh)
      }
-     if(p.showIds||selected){
-       ctx.font='10px "JetBrains Mono", monospace'
-       // Text provides a redundant direction cue for accessibility.
-       const label='#'+person.track_id+(direction?' '+direction:''),tw=ctx.measureText(label).width+8
-       ctx.fillStyle='rgba(12,18,23,.90)'
-       ctx.fillRect(x,y,tw,16)
-       ctx.fillStyle=color
-       ctx.fillText(label,x+4,y+11)
-     }
+     // The text repeats the direction, so colour is never the only cue.
+     const label='#'+person.track_id+(direction?' '+direction:'')
+     if(selected){chosen={x,y,bw,bh,label,color,direction}}
+     else if(p.showIds)drawTag(ctx,x,y,label,color,!!direction)
      if(p.showAnchors){
        const anchor=person.counting?.anchor??person.anchor
-       ctx.beginPath();ctx.arc(anchor[0]*sx,anchor[1]*sy,3.5,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill()
+       ctx.beginPath();ctx.arc(anchor[0]*sx,anchor[1]*sy,3.5,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();ctx.strokeStyle=PALETTE.halo;ctx.lineWidth=1;ctx.stroke()
        if(person.counting){
          ctx.beginPath();ctx.arc(person.anchor[0]*sx,person.anchor[1]*sy,2,0,Math.PI*2);ctx.strokeStyle='#d1e2ed';ctx.lineWidth=1;ctx.stroke()
        }
      }
+   }
+   // Draw the selection last so neighbouring labels never cover it.
+   if(chosen){
+     const {x,y,bw,bh}=chosen
+     const g=5,len=Math.max(8,Math.min(18,Math.min(bw,bh)*.25)),l=x-g,t=y-g,r=x+bw+g,bt=y+bh+g
+     ctx.beginPath()
+     ctx.moveTo(l,t+len);ctx.lineTo(l,t);ctx.lineTo(l+len,t)
+     ctx.moveTo(r-len,t);ctx.lineTo(r,t);ctx.lineTo(r,t+len)
+     ctx.moveTo(r,bt-len);ctx.lineTo(r,bt);ctx.lineTo(r-len,bt)
+     ctx.moveTo(l+len,bt);ctx.lineTo(l,bt);ctx.lineTo(l,bt-len)
+     ctx.lineCap='square';ctx.strokeStyle=PALETTE.halo;ctx.lineWidth=4;ctx.stroke()
+     ctx.strokeStyle=PALETTE.selected;ctx.lineWidth=2;ctx.stroke();ctx.lineCap='butt'
+     drawTag(ctx,x,y-g,chosen.label,chosen.direction?chosen.color:PALETTE.selected,true)
    }
    // Show the selected person's recent measured counting-anchor path (not prediction).
    if(p.selected!==null && frame){
@@ -111,7 +126,7 @@ export function VideoStage(props:Props){
      if(points.length>1){
        ctx.beginPath();ctx.moveTo(points[0][0]*sx,points[0][1]*sy)
        for(const q of points.slice(1))ctx.lineTo(q[0]*sx,q[1]*sy)
-       ctx.lineWidth=2;ctx.strokeStyle='#f0f4f7';ctx.stroke()
+       ctx.lineWidth=2;ctx.setLineDash([3,3]);ctx.strokeStyle='rgba(255,255,255,.85)';ctx.stroke();ctx.setLineDash([])
      }
    }
    const {a,b,normal}=pixelLine(p.line,v.videoWidth,v.videoHeight)
@@ -120,21 +135,25 @@ export function VideoStage(props:Props){
    const nx=normal[0],ny=normal[1]
    if(p.showAnchors){
      const dx=normal[0]*p.line.band*sx,dy=normal[1]*p.line.band*sy
-     ctx.fillStyle='rgba(255,255,255,.10)';ctx.beginPath();ctx.moveTo(ax+dx,ay+dy);ctx.lineTo(bx+dx,by+dy);ctx.lineTo(bx-dx,by-dy);ctx.lineTo(ax-dx,ay-dy);ctx.closePath();ctx.fill()
+     ctx.fillStyle='rgba(255,255,255,.08)';ctx.beginPath();ctx.moveTo(ax+dx,ay+dy);ctx.lineTo(bx+dx,by+dy);ctx.lineTo(bx-dx,by-dy);ctx.lineTo(ax-dx,ay-dy);ctx.closePath();ctx.fill()
    }
-   ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);ctx.lineWidth=5;ctx.strokeStyle='rgba(0,0,0,.8)';ctx.stroke()
-   ctx.lineWidth=2;ctx.strokeStyle='#f4f5f5';ctx.stroke()
+   ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);ctx.lineWidth=5;ctx.strokeStyle='rgba(0,0,0,.75)';ctx.stroke()
+   ctx.lineWidth=2;ctx.strokeStyle=PALETTE.line;ctx.stroke()
    const arrow=(direction:number,label:string,color:string)=>{
-     const x=mx+nx*direction*36,y=my+ny*direction*36
-     const startX=mx+nx*direction*7,startY=my+ny*direction*7
-     ctx.beginPath();ctx.moveTo(startX,startY);ctx.lineTo(x,y);ctx.strokeStyle='#10171d';ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke()
-     ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-nx*direction*8-ny*5,y-ny*direction*8+nx*5);ctx.moveTo(x,y);ctx.lineTo(x-nx*direction*8+ny*5,y-ny*direction*8-nx*5);ctx.stroke()
-     ctx.font='bold 11px Inter, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle'
-     const tx=x+nx*direction*15,ty=y+ny*direction*15
-     ctx.fillStyle='rgba(10,15,18,.85)';ctx.fillRect(tx-17,ty-9,34,18);ctx.fillStyle=color;ctx.fillText(label,tx,ty)
+     const x=mx+nx*direction*34,y=my+ny*direction*34
+     const startX=mx+nx*direction*8,startY=my+ny*direction*8
+     ctx.lineCap='round'
+     ctx.beginPath();ctx.moveTo(startX,startY);ctx.lineTo(x,y)
+     ctx.moveTo(x,y);ctx.lineTo(x-nx*direction*7-ny*5,y-ny*direction*7+nx*5)
+     ctx.moveTo(x,y);ctx.lineTo(x-nx*direction*7+ny*5,y-ny*direction*7-nx*5)
+     ctx.strokeStyle='rgba(0,0,0,.8)';ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke()
+     ctx.lineCap='butt'
+     ctx.font=LABEL_FONT;ctx.textAlign='center';ctx.textBaseline='middle'
+     const tx=x+nx*direction*16,ty=y+ny*direction*16,tw=ctx.measureText(label).width+12
+     ctx.fillStyle=color;ctx.fillRect(tx-tw/2,ty-8,tw,16);ctx.fillStyle=PALETTE.ink;ctx.fillText(label,tx,ty+.5)
      ctx.textAlign='start';ctx.textBaseline='alphabetic'
    }
-   arrow(1,'IN','#A8D4EE');arrow(-1,'OUT','#E5BA79')
+   arrow(1,'IN',PALETTE.in);arrow(-1,'OUT',PALETTE.out)
  },[videoRef])
 
  useLayoutEffect(()=>{

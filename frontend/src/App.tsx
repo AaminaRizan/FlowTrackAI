@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
 import type {ChangeEvent, DragEvent} from 'react'
-import {ScanLine, Upload, Play, Pause, SkipBack, SkipForward, ArrowLeftRight, ChevronDown, AlertCircle, CheckCircle2, Maximize, Volume2, VolumeX, FileVideo, X, PersonStanding, Scan, Box, CircleDot, SlidersHorizontal, Eye, Sun, Moon} from 'lucide-react'
+import {ScanLine, Upload, Play, Pause, SkipBack, SkipForward, ArrowLeftRight, ChevronDown, AlertCircle, CheckCircle2, Maximize, Volume2, VolumeX, FileVideo, X, PersonStanding, Scan, Box, CircleDot, SlidersHorizontal} from 'lucide-react'
 import {DEFAULT_LINE,DEFAULT_LIMITS} from './types'
 import type {Line, Progress, Result, Limits, VisualKind, VisualAvailability, Boundary, ManualEvent, Direction, CounterProfile, AnchorMode, FocusRegion} from './types'
 import {startProcessing,recount,verifyDimensions} from './lib/api'
@@ -20,7 +20,6 @@ function sameLine(a:Line,b:Line){return JSON.stringify(a)===JSON.stringify(b)}
 function boundaryOf(line:Line):Boundary{return {start:[...line.start],end:[...line.end],entry_side:line.entry_side}}
 function downloadJSON(name:string,data:unknown){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 export default function App(){
- const [iceLight,setIceLight]=useState(false)
  const [file,setFile]=useState<File|null>(null),[url,setUrl]=useState<string|null>(null)
  const [duration,setDuration]=useState(0),[dimensions,setDimensions]=useState<{width:number;height:number}|null>(null)
  const [phase,setPhase]=useState<Phase>('empty'),[line,setLine]=useState<Line>(DEFAULT_LINE)
@@ -194,38 +193,45 @@ export default function App(){
    setFocusRegion(region);setEditingFocus(false);setError('')
  }
  const videoError=()=>{setDimensions(null);setError('Your browser cannot play this MP4. Re-export it as H.264 and try again.')}
- return <div className={"app-shell "+(iceLight?"ice-light":"")}>
+ return <div className="app-shell">
    <header className="topbar">
-     <div className="brand"><span className="brand-icon"><ScanLine size={25} strokeWidth={1.7}/></span><h1>FlowTrack<span>AI</span></h1></div>
-     <div className="top-actions">{sourceUrl&&<a className="source-link" href={sourceUrl} target="_blank" rel="noopener noreferrer">Source code</a>}<button className="icon-button theme-button" aria-label={iceLight?"Switch to dark workspace":"Switch to light ice workspace"} title={iceLight?"Dark workspace":"Light ice workspace"} onClick={()=>setIceLight(v=>!v)}>{iceLight?<Moon size={17}/>:<Sun size={17}/>}</button><div className="engine-status"><span className={'status-dot '+server}/>{server==='online'?(engineVersion==='1.5.1'?'Engine ready · V5.1':'Engine ready · old backend'):server==='busy'?'Engine busy':server==='offline'?'Engine offline':'Connecting'}</div><button className="button primary" onClick={()=>input.current?.click()} disabled={isProcessing}><Upload size={15}/> {file?'New video':'Import video'}</button></div>
+     <div className="brand"><span className="brand-mark" aria-hidden="true"/><h1>FlowTrack<span>AI</span></h1></div>
+     <div className="top-file">{file?<><FileVideo size={13}/><strong title={file.name}>{file.name}</strong>{dimensions&&<><span className="sep">/</span><span>{dimensions.width}×{dimensions.height}</span></>}{Number.isFinite(duration)&&duration>0&&<><span className="sep">/</span><span>{timecode(duration)}</span></>}<button disabled={isProcessing} className="icon-button" onClick={clearVideo} aria-label="Remove video" title="Remove video"><X size={14}/></button></>:<span>No footage loaded</span>}</div>
+     <div className="top-actions">{sourceUrl&&<a className="source-link" href={sourceUrl} target="_blank" rel="noopener noreferrer">Source</a>}<div className="engine-status"><span className={'status-dot '+server}/>{server==='online'?(engineVersion==='1.5.1'?'Engine ready · V5.1':'Engine ready · old backend'):server==='busy'?'Engine busy':server==='offline'?'Engine offline':'Connecting'}</div><button className="button primary" onClick={()=>input.current?.click()} disabled={isProcessing}><Upload size={14}/> {file?'New video':'Import video'}</button></div>
    </header>
    <input ref={input} type="file" accept="video/mp4,.mp4" hidden onChange={fileChanged}/>
    <main className="workspace" ref={workspace}>
-    {error&&<div className="alert" role="alert"><AlertCircle size={17}/><span>{error}</span><button className="icon-button" aria-label="Dismiss error" onClick={()=>setError('')}><X size={16}/></button></div>}
-    {engineVersion&&engineVersion!=='1.5.1'&&<div className="alert" role="alert">This backend is not V5.1. Stop the old server and restart it from the updated project.</div>}
     <div className="workspace-grid">
       <section className="video-area" aria-label="Video workspace">
-        <div className="video-toolbar"><div className="file-label"><FileVideo size={16}/><span>{file?.name??'Footage'}</span></div>{file&&<div className="file-meta mono">{dimensions?`${dimensions.width}×${dimensions.height}`:'—'} {Number.isFinite(duration)&&duration>0?' · '+timecode(duration):''}<button disabled={isProcessing} className="icon-button" onClick={clearVideo} aria-label="Remove video"><X size={15}/></button></div>}</div>
+        {(error||(engineVersion&&engineVersion!=='1.5.1'))&&<div className="alert-stack">
+          {error&&<div className="alert" role="alert"><AlertCircle size={16}/><span>{error}</span><button className="icon-button" aria-label="Dismiss error" onClick={()=>setError('')}><X size={15}/></button></div>}
+          {engineVersion&&engineVersion!=='1.5.1'&&<div className="alert" role="alert"><AlertCircle size={16}/><span>This backend is not V5.1. Stop the old server and restart it from the updated project.</span></div>}
+        </div>}
+        {file&&<div className="video-toolbar">
+          <div className="layer-buttons" role="group" aria-label="Overlay layers">
+            <button className={boxes?'layer active':'layer'} aria-pressed={boxes} onClick={()=>setBoxes(!boxes)}><Box size={13}/> Boxes</button>
+            <button className={ids?'layer active':'layer'} aria-pressed={ids} onClick={()=>setIds(!ids)}># IDs</button>
+            <button className={showCandidates?'layer active':'layer'} aria-pressed={showCandidates} onClick={()=>setShowCandidates(!showCandidates)}><CircleDot size={13}/> Candidates</button>
+            <button className={showMasks?'layer active':'layer'} aria-pressed={showMasks} title={available.mask?"Toggle analyzed body silhouettes":"Optional segmentation model not installed"} disabled={!result?.visuals?.includes('mask')} onClick={()=>setShowMasks(!showMasks)}><Scan size={13}/> Outlines</button>
+            <button className={showPose?'layer active':'layer'} aria-pressed={showPose} title={available.pose?"Toggle analyzed body joints":"Optional pose model not installed"} disabled={!result?.visuals?.includes('pose')} onClick={()=>setShowPose(!showPose)}><PersonStanding size={13}/> Joints</button>
+          </div>
+          <div className="toolbar-right">{result&&!manualMode&&!stale&&boxes&&<div className="tracking-legend" aria-label="Box colour shows the last confirmed crossing at the playhead" title="Box colours show the last confirmed crossing at the playhead."><span><i className="track-swatch in"/> In</span><span><i className="track-swatch out"/> Out</span><span><i className="track-swatch"/> Not crossed</span></div>}</div>
+        </div>}
         {!url?<div className={'dropzone '+(dragging?'dragging':'')} onDragOver={e=>{e.preventDefault();setDragging(true)}} onDragLeave={()=>setDragging(false)} onDrop={fileDropped}>
-          <div className="drop-icon"><Upload size={30} strokeWidth={1.5}/></div><h2>Drop your video here</h2><p>MP4 · {durationLabel.trim()} · {Math.round(limits.max_bytes/1024/1024)} MB · 720p</p><button className="button primary" onClick={()=>input.current?.click()}>Choose video</button>
+          <div className="drop-frame"><Upload className="drop-icon" size={26} strokeWidth={1.4}/><h2>Drop a video to start</h2><p>MP4 · {durationLabel.trim()} · {Math.round(limits.max_bytes/1024/1024)} MB · up to 720p</p><button className="button primary" onClick={()=>input.current?.click()}>Choose video</button></div>
         </div>:<div className="stage-container">
           <VideoStage key={url} url={url} videoRef={videoRef} line={line} frames={manualMode?[]:result?.frames??[]} crossings={result&&!stale&&!manualMode?result.events:NO_CROSSINGS} selected={manualMode?null:selected} showBoxes={boxes} showIds={ids} showAnchors={anchors} showCandidates={showCandidates} showMasks={showMasks} showPose={showPose} overlays={result?.overlays??{}} locked={isProcessing||!dimensions} onReady={onReady} onError={videoError} onTime={setTime} onPlaying={setPlaying} onLine={updateLine} onCommit={next=>void commitLine(next)} onSelect={setSelected} focusRegion={manualMode?null:focusRegion} editingFocus={editingFocus&&!manualMode} onFocus={commitFocus}/>
-          {result&&!manualMode&&<div className="monitor-hud"><span><span className="hud-dot"/> {currentFrame?.people.length??0} TRACKED</span>{showCandidates&&<span>{currentFrame?.candidates?.length??0} CANDIDATES</span>}{currentFrame?.detection_summary?.focus_added!==undefined&&<span>+{currentFrame.detection_summary.focus_added} FOCUS{currentFrame.detection_summary.nested_removed?' · −'+currentFrame.detection_summary.nested_removed+' DUP':''}</span>}<span>F {String(currentFrame?.frame_index??0).padStart(4,'0')}</span></div>}
+          {result&&!manualMode&&<div className="monitor-hud"><span><span className="hud-dot"/> {currentFrame?.people.length??0} TRACKED</span><span className="hud-count"><span className="in">IN {String(currentCounts?.in??0).padStart(2,'0')}</span><span className="out">OUT {String(currentCounts?.out??0).padStart(2,'0')}</span></span>{showCandidates&&<span>{currentFrame?.candidates?.length??0} CANDIDATES</span>}{currentFrame?.detection_summary?.focus_added!==undefined&&<span>+{currentFrame.detection_summary.focus_added} FOCUS{currentFrame.detection_summary.nested_removed?' · −'+currentFrame.detection_summary.nested_removed+' DUP':''}</span>}<span>F {String(currentFrame?.frame_index??0).padStart(4,'0')}</span></div>}
           {isProcessing&&<ProcessingOverlay progress={progress} onCancel={()=>job.current?.abort()}/>}
         </div>}
-        {file&&<><div className="overlay-toolbar"><div className="layer-label"><Eye size={14}/> Layers</div><div className="layer-buttons">
-        <button className={boxes?'layer active':'layer'} aria-pressed={boxes} onClick={()=>setBoxes(!boxes)}><Box size={14}/> Boxes</button>
-        <button className={ids?'layer active':'layer'} aria-pressed={ids} onClick={()=>setIds(!ids)}>ID</button>
-        <button className={showCandidates?'layer active':'layer'} aria-pressed={showCandidates} onClick={()=>setShowCandidates(!showCandidates)}><CircleDot size={14}/> Candidates</button>
-        <button className={showMasks?'layer active':'layer'} aria-pressed={showMasks} title={available.mask?"Toggle analyzed body silhouettes":"Optional segmentation model not installed"} disabled={!result?.visuals?.includes('mask')} onClick={()=>setShowMasks(!showMasks)}><Scan size={14}/> Outlines</button>
-        <button className={showPose?'layer active':'layer'} aria-pressed={showPose} title={available.pose?"Toggle analyzed body joints":"Optional pose model not installed"} disabled={!result?.visuals?.includes('pose')} onClick={()=>setShowPose(!showPose)}><PersonStanding size={14}/> Joints</button>
-        </div>{result&&!manualMode&&!stale&&boxes&&<div className="tracking-legend" aria-label="Box color shows the last confirmed crossing at the playhead" title="Box colors show the last confirmed crossing at the playhead."><span><i className="track-swatch in"/> IN</span><span><i className="track-swatch out"/> OUT</span><span><i className="track-swatch"/> Not crossed</span></div>}</div><div className="transport">
+        {file&&<><div className="transport">
           <div className="transport-left">
             <button className="icon-button" title="Previous frame" aria-label="Previous frame" disabled={isProcessing||!validVideo} onClick={()=>step(-1)}><SkipBack size={17}/></button>
             <button className="play-button" title={playing?'Pause':'Play'} aria-label={playing?'Pause':'Play'} disabled={isProcessing||!validVideo} onClick={togglePlay}>{playing?<Pause size={19}/>:<Play size={19}/>}</button>
             <button className="icon-button" title="Next frame" aria-label="Next frame" disabled={isProcessing||!validVideo} onClick={()=>step(1)}><SkipForward size={17}/></button>
             <span className="timecode mono">{timecode(time)} <span>/ {timecode(duration)}</span></span>
           </div>
+          <div className="transport-status" aria-live="polite">{manualMode?<span className="state">Manual validation · predictions hidden</span>:result?<><span className={'state '+(stale||analysisChanged?'warn':'')}>{stale?'Boundary changed · recount required':analysisChanged?'Settings changed · run analysis again':<><CheckCircle2 size={12}/> Analysis complete</>}</span><span className="sep">/</span><span>{result.statistics.processing_seconds.toFixed(1)} s</span><span className="sep">/</span><span>{result.statistics.processed_frames} frames</span></>:isProcessing?<span className="state">Processing footage</span>:<span className="state">Position the line where people cross</span>}</div>
           <div className="transport-right">
             <button className="icon-button" aria-label={muted?'Unmute':'Mute'} title={muted?'Unmute':'Mute'} disabled={isProcessing} onClick={()=>setMuted(m=>!m)}>{muted?<VolumeX size={17}/>:<Volume2 size={17}/>}</button>
             <select aria-label="Playback speed" value={speed} disabled={isProcessing} onChange={e=>setSpeed(Number(e.target.value))}><option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option></select>
@@ -233,7 +239,7 @@ export default function App(){
           </div>
         </div>
         <Filmstrip fps={result?.metadata.fps??30} thumbs={result?.thumbnails??thumbs} duration={duration} time={time} events={result&&!stale&&!manualMode?result.events:[]} onSeek={seek} disabled={isProcessing||!validVideo} onScrubStart={scrubStart} onScrubEnd={scrubEnd}/>
-        <div className="stage-footer"><span>{manualMode?"Manual validation — predictions hidden":result?<><CheckCircle2 size={14}/> {stale?'Boundary changed — recount required':analysisChanged?'Settings changed — run analysis again':'Analysis complete'}</>:isProcessing?'Processing footage': 'Position the boundary where people cross.'}</span>{result&&!manualMode&&<span className="mono">{result.statistics.processing_seconds.toFixed(1)}s · {result.statistics.processed_frames} frames</span>}</div></>}
+        </>}
       </section>
       <aside className="inspector" aria-label="Counting controls">
         {!manualMode&&<CountingPanel current={currentCounts} totals={totals} selected={selected} person={subject} events={filteredEvents} firstSeen={firstSeen} visual={chosenVisual} onClear={()=>setSelected(null)} stale={stale}/>}
