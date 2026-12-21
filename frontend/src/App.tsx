@@ -26,8 +26,9 @@ export default function App(){
  const [result,setResult]=useState<Result|null>(null),[analyzedLine,setAnalyzedLine]=useState<Line|null>(null)
  const [model,setModel]=useState('yolo26n_960'),[error,setError]=useState('')
  const [focusRegion,setFocusRegion]=useState<FocusRegion|null>(null),[editingFocus,setEditingFocus]=useState(false)
- const [trackActivation,setTrackActivation]=useState(.35)
+ const [trackActivation,setTrackActivation]=useState(.25)
  const [engineVersion,setEngineVersion]=useState<string|null>(null)
+ const [sourceUrl,setSourceUrl]=useState("")
  const [confidence,setConfidence]=useState(.15),[visuals,setVisuals]=useState<VisualKind[]>([])
  const [available,setAvailable]=useState<VisualAvailability>({mask:false,pose:false})
  const visualInit=useRef(false)
@@ -64,7 +65,7 @@ export default function App(){
  useEffect(()=>{
    let active=true;const controller=new AbortController()
    async function check(){
-     try{const r=await fetch('/api/health',{signal:controller.signal});if(!r.ok)throw Error();const d=await r.json();if(active)setEngineVersion(d.version??'legacy');if(active)setServer(d.status==='healthy'?(d.busy?'busy':'online'):'offline');const config=await fetch('/api/models',{signal:controller.signal});if(config.ok){const modelConfig=await config.json();if(active){if(modelConfig.limits)setLimits(modelConfig.limits);if(modelConfig.visuals){setAvailable(modelConfig.visuals);if(!visualInit.current){visualInit.current=true;setVisuals([])}}}}}catch{if(active)setServer('offline')}
+     try{const r=await fetch('/api/health',{signal:controller.signal});if(!r.ok)throw Error();const d=await r.json();if(active)setEngineVersion(d.version??'legacy');if(active)setServer(d.status==='healthy'?(d.busy?'busy':'online'):'offline');const config=await fetch('/api/models',{signal:controller.signal});if(config.ok){const modelConfig=await config.json();if(active){if(typeof modelConfig.source_url==="string"&&modelConfig.source_url.startsWith("https://github.com/"))setSourceUrl(modelConfig.source_url);if(modelConfig.limits)setLimits(modelConfig.limits);if(modelConfig.visuals){setAvailable(modelConfig.visuals);if(!visualInit.current){visualInit.current=true;setVisuals([])}}}}}catch{if(active)setServer('offline')}
    }
    void check();const timer=window.setInterval(check,5000)
    return()=>{active=false;controller.abort();clearInterval(timer)}
@@ -109,7 +110,7 @@ export default function App(){
  const validVideo=!!file&&!!dimensions&&Number.isFinite(duration)&&duration>0&&(limits.max_duration<=0||duration<=limits.max_duration+.05)&&Math.max(dimensions.width,dimensions.height)<=1280&&Math.min(dimensions.width,dimensions.height)<=720
  async function analyse(){
    if(!file||!validVideo||isProcessing||manualMode||editingFocus)return
-   if(engineVersion!=='1.4.0'){setError('Restart the V4 backend before analysis.');return}
+   if(engineVersion!=='1.5.0'){setError('Restart the V5 backend before analysis.');return}
    const v=videoRef.current;if(!v)return
    v.pause();v.currentTime=0;setTime(0)
    sequence.current++;recountJob.current?.abort();setResult(null);setAnalyzedLine(null);setSelected(null);setRecounting(false);setRecountSeconds(undefined);setError('');setPhase('processing');setProgress(INITIAL_PROGRESS)
@@ -195,12 +196,12 @@ export default function App(){
  return <div className={"app-shell "+(iceLight?"ice-light":"")}>
    <header className="topbar">
      <div className="brand"><span className="brand-icon"><ScanLine size={25} strokeWidth={1.7}/></span><h1>FlowTrack<span>AI</span></h1></div>
-     <div className="top-actions"><button className="icon-button theme-button" aria-label={iceLight?"Switch to dark workspace":"Switch to light ice workspace"} title={iceLight?"Dark workspace":"Light ice workspace"} onClick={()=>setIceLight(v=>!v)}>{iceLight?<Moon size={17}/>:<Sun size={17}/>}</button><div className="engine-status"><span className={'status-dot '+server}/>{server==='online'?(engineVersion==='1.4.0'?'Engine ready · V4':'Engine ready · old backend'):server==='busy'?'Engine busy':server==='offline'?'Engine offline':'Connecting'}</div><button className="button primary" onClick={()=>input.current?.click()} disabled={isProcessing}><Upload size={15}/> {file?'New video':'Import video'}</button></div>
+     <div className="top-actions">{sourceUrl&&<a className="source-link" href={sourceUrl} target="_blank" rel="noopener noreferrer">Source code</a>}<button className="icon-button theme-button" aria-label={iceLight?"Switch to dark workspace":"Switch to light ice workspace"} title={iceLight?"Dark workspace":"Light ice workspace"} onClick={()=>setIceLight(v=>!v)}>{iceLight?<Moon size={17}/>:<Sun size={17}/>}</button><div className="engine-status"><span className={'status-dot '+server}/>{server==='online'?(engineVersion==='1.5.0'?'Engine ready · V5':'Engine ready · old backend'):server==='busy'?'Engine busy':server==='offline'?'Engine offline':'Connecting'}</div><button className="button primary" onClick={()=>input.current?.click()} disabled={isProcessing}><Upload size={15}/> {file?'New video':'Import video'}</button></div>
    </header>
    <input ref={input} type="file" accept="video/mp4,.mp4" hidden onChange={fileChanged}/>
    <main className="workspace" ref={workspace}>
     {error&&<div className="alert" role="alert"><AlertCircle size={17}/><span>{error}</span><button className="icon-button" aria-label="Dismiss error" onClick={()=>setError('')}><X size={16}/></button></div>}
-    {engineVersion&&engineVersion!=='1.4.0'&&<div className="alert" role="alert">This backend is not V4. Stop the old server and restart it from the updated project.</div>}
+    {engineVersion&&engineVersion!=='1.5.0'&&<div className="alert" role="alert">This backend is not V5. Stop the old server and restart it from the updated project.</div>}
     <div className="workspace-grid">
       <section className="video-area" aria-label="Video workspace">
         <div className="video-toolbar"><div className="file-label"><FileVideo size={16}/><span>{file?.name??'Footage'}</span></div>{file&&<div className="file-meta mono">{dimensions?`${dimensions.width}×${dimensions.height}`:'—'} {Number.isFinite(duration)&&duration>0?' · '+timecode(duration):''}<button disabled={isProcessing} className="icon-button" onClick={clearVideo} aria-label="Remove video"><X size={15}/></button></div>}</div>
@@ -208,7 +209,7 @@ export default function App(){
           <div className="drop-icon"><Upload size={30} strokeWidth={1.5}/></div><h2>Drop your video here</h2><p>MP4 · {durationLabel.trim()} · {Math.round(limits.max_bytes/1024/1024)} MB · 720p</p><button className="button primary" onClick={()=>input.current?.click()}>Choose video</button>
         </div>:<div className="stage-container">
           <VideoStage key={url} url={url} videoRef={videoRef} line={line} frames={manualMode?[]:result?.frames??[]} selected={manualMode?null:selected} showBoxes={boxes} showIds={ids} showAnchors={anchors} showCandidates={showCandidates} showMasks={showMasks} showPose={showPose} overlays={result?.overlays??{}} locked={isProcessing||!dimensions} onReady={onReady} onError={videoError} onTime={setTime} onPlaying={setPlaying} onLine={updateLine} onCommit={next=>void commitLine(next)} onSelect={setSelected} focusRegion={manualMode?null:focusRegion} editingFocus={editingFocus&&!manualMode} onFocus={commitFocus}/>
-          {result&&!manualMode&&<div className="monitor-hud"><span><span className="hud-dot"/> {currentFrame?.people.length??0} TRACKED</span>{showCandidates&&<span>{currentFrame?.candidates?.length??0} CANDIDATES</span>}{currentFrame?.detection_summary?.focus_added!==undefined&&<span>+{currentFrame.detection_summary.focus_added} FOCUS</span>}<span>F {String(currentFrame?.frame_index??0).padStart(4,'0')}</span></div>}
+          {result&&!manualMode&&<div className="monitor-hud"><span><span className="hud-dot"/> {currentFrame?.people.length??0} TRACKED</span>{showCandidates&&<span>{currentFrame?.candidates?.length??0} CANDIDATES</span>}{currentFrame?.detection_summary?.focus_added!==undefined&&<span>+{currentFrame.detection_summary.focus_added} FOCUS{currentFrame.detection_summary.nested_removed?' · −'+currentFrame.detection_summary.nested_removed+' DUP':''}</span>}<span>F {String(currentFrame?.frame_index??0).padStart(4,'0')}</span></div>}
           {isProcessing&&<ProcessingOverlay progress={progress} onCancel={()=>job.current?.abort()}/>}
         </div>}
         {file&&<><div className="overlay-toolbar"><div className="layer-label"><Eye size={14}/> Layers</div><div className="layer-buttons">
@@ -268,7 +269,7 @@ export default function App(){
             <label className="check"><input type="checkbox" checked={boxes} onChange={e=>setBoxes(e.target.checked)}/> Bounding boxes</label>
             <label className="check"><input type="checkbox" checked={ids} onChange={e=>setIds(e.target.checked)}/> Tracking IDs</label>
             <label className="check"><input type="checkbox" checked={anchors} onChange={e=>setAnchors(e.target.checked)}/> Anchors and tolerance band</label>
-            {result&&<dl className="run-facts"><dt>Model</dt><dd>{result.model}</dd><dt>Runtime</dt><dd>OpenVINO CPU</dd><dt>Hardware</dt><dd>{result.hardware?.processor??"CPU"}</dd><dt>Threads available</dt><dd>{result.hardware?.logical_cpus??"—"}</dd><dt>Tracking</dt><dd>ByteTrack · {Math.round((result.track_activation??.35)*100)}%</dd><dt>Focus added</dt><dd>{result.statistics.focus_added??0} detections across frames</dd><dt>Processing</dt><dd>{result.statistics.processing_seconds.toFixed(2)} s</dd><dt>Processing speed</dt><dd>{result.statistics.processing_fps.toFixed(2)} FPS</dd></dl>}
+            {result&&<dl className="run-facts"><dt>Model</dt><dd>{result.model}</dd><dt>Runtime</dt><dd>OpenVINO CPU</dd><dt>Hardware</dt><dd>{result.hardware?.processor??"CPU"}</dd><dt>Threads available</dt><dd>{result.hardware?.logical_cpus??"—"}</dd><dt>Tracking</dt><dd>ByteTrack · {Math.round((result.track_activation??.35)*100)}%</dd><dt>Focus candidates</dt><dd>{result.statistics.focus_added??0} added before nested guard</dd><dt>Nested removed</dt><dd>{result.statistics.nested_removed??0}</dd><dt>Processing</dt><dd>{result.statistics.processing_seconds.toFixed(2)} s</dd><dt>Processing speed</dt><dd>{result.statistics.processing_fps.toFixed(2)} FPS</dd></dl>}
           </div>
         </details>
       </aside>

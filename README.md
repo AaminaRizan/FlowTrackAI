@@ -1,6 +1,10 @@
-# FlowTrackAI — V4 Recall
+# FlowTrackAI — V5 Assessment Release Candidate
 
 A CPU-based people counting and video analysis workspace designed for the Webtezza assessment. This is a complete source update to the previous project. The assessment requires **at least** 15 seconds of 720p/25 MB MP4; this version accepts longer clips locally.
+
+## Quick start
+
+For this assessment release, follow [the submission checklist](docs/SUBMISSION.md) and [the Railway deployment guide](docs/RAILWAY.md). Stop older servers, extract into the project root, then double-click run_local.bat to build the frontend and run a single local server at http://127.0.0.1:8000. The alternative dev setup follows below.
 
 ## Install/update on Windows
 
@@ -51,15 +55,15 @@ Keep practical file and frame ceilings, especially on a 4 GB machine or a public
 
 New default: YOLO26n_960 (544x960 input), 0.15 confidence, NMS IoU 0.7. Select Nano 640 (fast), Nano 960 (balanced), or Small 640 (detail) in Analysis settings. The model name and confidence are attached to each result. Changing either requires new inference. These settings are hypotheses based on the supplied research, not validated accuracy winners.
 
-ByteTrack activation and high-confidence thresholds are 0.35; two consecutive frames are required, and the lost buffer is 45 frames. Unmatched detections appear as dashed candidates with confidence and no ID, and do not count. Tracking state is per video. Count only completed crossings by confirmed track IDs using a finite line segment and a tolerance band. V3 defaults to Confirmed: a three-point median anchor and three consecutive observations on the far side of the band spanning at least 60 ms. Baseline preserves the previous single-observation policy; Strict uses four observations spanning at least 120 ms and a five-point median. The default is a hypothesis, not a measured winner. Confirmation can delay events or miss a crossing right at the end of a video or a very rapid reversal. The center anchor is an experiment for occluded feet, not a universal replacement. Direction, line, anchor and confirmation changes use cached tracks.
+ByteTrack activation and high-confidence thresholds default to 0.25 in the application (an experimental starting point); two consecutive frames are required, and the lost buffer is 45 frames. Unmatched detections appear as dashed candidates with confidence and no ID, and do not count. Tracking state is per video. Count only completed crossings by confirmed track IDs using a finite line segment and a tolerance band. V3 defaults to Confirmed: a three-point median anchor and three consecutive observations on the far side of the band spanning at least 60 ms. Baseline preserves the previous single-observation policy; Strict uses four observations spanning at least 120 ms and a five-point median. The default is a hypothesis, not a measured winner. Confirmation can delay events or miss a crossing right at the end of a video or a very rapid reversal. The center anchor is an experiment for occluded feet, not a universal replacement. Direction, line, anchor and confirmation changes use cached tracks.
 
 ## Small-person detection (V4)
 
 The full-frame model runs first. Optionally draw a focus region in Analysis settings on the preview, around distant pedestrians. The **same** compiled detector then runs once on the original-resolution crop. The crop is upscaled in normal detector preprocessing, so small people occupy more input pixels. Include whole people, with space around them and the crossing line. A rectangle is defined in normalized coordinates and applies to all frames; it does not follow camera motion.
 
-Crop boxes are translated back into the original frame. Boxes touching artificial crop borders are discarded to avoid partial detections. Cross-pass duplicates with IoU >= .55 are merged, preserving the full-frame box geometry and taking the higher confidence; nonmatching focus boxes are appended. ByteTrack receives one merged detection set per frame, not two trackers. The merge is a heuristic: crowded people with overlapping boxes may be incorrectly merged, or a duplicate with low IoU can survive. The optional feature does not guarantee improved counting. A second pass costs roughly another inference per frame and may not help moving-camera scenes. Do not use it by default on the public demo until evaluated.
+Crop boxes are translated back into the original frame. Boxes touching artificial crop borders are discarded to avoid partial detections. Cross-pass duplicates with IoU >= .55 are merged, preserving the full-frame box geometry and taking the higher confidence; nonmatching focus boxes are appended. V5 also applies a conservative nested-box guard to the focused result only (97% containment, similar top and horizontal alignment, comparable width and reasonable full-box confidence). It retains the larger geometry and can strengthen its confidence. It targets the partial duplicate observed in the sampled Nano 960 output, but can wrongly merge truly overlapping people. Full-frame-only inference is unchanged. ByteTrack receives one merged detection set per frame, not two trackers. The merge is a heuristic: crowded people with overlapping boxes may be incorrectly merged, or a duplicate with low IoU can survive. The optional feature does not guarantee improved counting. A second pass costs roughly another inference per frame and may not help moving-camera scenes. Do not use it by default on the public demo until evaluated.
 
-Track activation is separate from detector confidence. The default remains 35%; 25% is a reasonable experiment if small people are detected but never assigned an ID. Lower settings can increase false IDs. Both changes require new analysis; crossing rule/line changes can still be recounted. The result and tracking JSON include focus region, activation, and per-frame detection summaries. The focus HUD displays extra boxes from the crop, not uniquely counted people. The counters still use stable tracked crossings.
+Track activation is separate from detector confidence. The application defaults to 25% in V5 based on the initial distant-person observations; it is not a validated accuracy winner. Lower settings can increase false IDs. Both changes require new analysis; crossing rule/line changes can still be recounted. The result and tracking JSON include focus region, activation, and per-frame detection summaries. The focus HUD displays pre-guard added boxes and separately reports removed nested boxes, not uniquely counted people. The counters still use stable tracked crossings.
 
 ### Quick diagnostic on the actual missed doorway
 
@@ -71,7 +75,7 @@ Before processing another entire video, use the following command in the Windows
 
 Inspect the three JPEG comparisons and results.json in outputs/recall_probe/. White boxes meet the reference activation threshold; orange boxes are weak. Neither implies a confirmed track. Count real people and look for duplicate or false boxes, rather than choosing the most boxes. The CLI runs both passes on sampled frames only, not the whole clip. Add `--confidence 0.10` or `--time 3.5 3.98 4.5` for additional comparisons. Timing excludes startup and warm-up, and is not full end-to-end processing time.
 
-The V4 frontend warns if the backend does not report API version 1.4.0. If you see the old screen, make sure the updated archive was extracted directly into the project root and restart both servers.
+The V5 frontend warns if the backend does not report API version 1.5.0. If you see the old screen, make sure the updated archive was extracted directly into the project root and restart both servers.
 
 ## Actual outlines and skeletons (requires two extra models)
 
@@ -107,9 +111,9 @@ Read [eval/README.md](eval/README.md) for the reproducible evaluation protocol. 
 
 ## Verification and limitations
 
-- 186 backend tests passed, including crop translation, crop-edge rejection, cross-pass merge, focus statistics, synthetic API streaming, synthetic line oscillation, fast crossings, re-entry, track loss, finite endpoints, shared live/recount logic, matching and full-clip validation, real thumbnail encoding from a synthetic long video, and the original detector/tracker tests. Synthetic tests do not establish real footage accuracy.
+- 194 backend tests passed, including crop translation, crop-edge rejection, cross-pass merge, focus statistics, synthetic API streaming, synthetic line oscillation, fast crossings, re-entry, track loss, finite endpoints, shared live/recount logic, matching and full-clip validation, real thumbnail encoding from a synthetic long video, and the original detector/tracker tests. Synthetic tests do not establish real footage accuracy.
 - TypeScript production build and lint checks pass.
-- Actual-model comparison in this execution environment was blocked after an unexpected outbound analytics connection; no new real-clip accuracy result is claimed. Run the included local comparison tool to measure coverage, not labeled accuracy:
+- Actual-model comparison in the development environment was blocked after an unexpected outbound analytics connection. The candidate ran the V4 single-frame diagnostic on the pedestrian clip at 3.987s: Nano 640 full/focused 16/21 boxes, Nano 960 24/25, Small 640 18/24. At or above 35% confidence the merged sets had 15, 19 and 17 boxes respectively. The Nano 960 focused result also had a probable nested duplicate. These are box counts, not validated crossing accuracy. V5 defaults to full-frame-only Nano 960 with 25% tracker activation; focused mode remains optional. No new real-clip accuracy result is claimed. Run the included local comparison tool to measure coverage, not labeled accuracy:
 
 ```powershell
 cd C:\FlowTrackAI
@@ -120,8 +124,12 @@ cd C:\FlowTrackAI
 - The assessment still requires event-level ground truth for at least two clips, expected vs actual counts, and hosted availability. A higher detection count can include false positives. Do not report coverage as accuracy.
 - Actual hardware is reported by the API. The 4 GB Windows CPU may be slow; no guarantee of realtime inference.
 - Rotation metadata is rejected; use upright browser-playable MP4. Exact browser/PyAV timestamp alignment should still be checked for variable-frame-rate video.
-- No reference footage is included. Keep private clips and credentials out of public repositories; disclose AI assistance and review the Ultralytics license before publication.
+- No reference footage is included. Keep private clips and credentials out of public repositories. The candidate chose public AGPL-3.0 licensing; see LICENSE and Ultralytics model metadata; review third-party notices. Set FLOWTRACK_SOURCE_URL on Railway for the public source link.
 
 ## AI assistance
 
 ChatGPT assisted with design, implementation, synthetic regression tests, the evaluation workflow, debugging and documentation. Claude supplied earlier research and benchmark scripts as described in the development conversation. The candidate should review and explain the code, manually review the footage, run the local evaluation, and update this disclosure to accurately record all AI assistance used in the final submission. No measured real-video accuracy is claimed by this source package.
+
+## License
+
+AGPL-3.0. See [LICENSE](LICENSE) and [Ultralytics licensing](https://www.ultralytics.com/license). The exported YOLO26 model files originate from Ultralytics. See tools/export_detection_models.py for intended export configuration and metadata.yaml alongside each model. Third-party packages and model artifacts retain their respective notices.

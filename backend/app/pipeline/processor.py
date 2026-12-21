@@ -104,6 +104,7 @@ class VideoProcessor:
         candidate_count = 0
         focus_added = 0
         focus_matched = 0
+        nested_removed = 0
 
         expected_frames = metadata.total_frames
 
@@ -184,6 +185,7 @@ class VideoProcessor:
                 if detail is not None:
                     focus_added += detail["focus_added"]
                     focus_matched += detail["focus_matched"]
+                    nested_removed += detail.get("nested_removed",0)
 
                 check_status()
 
@@ -282,6 +284,7 @@ class VideoProcessor:
                 "unconfirmed_detections": candidate_count,
                 "focus_added": focus_added,
                 "focus_matched": focus_matched,
+                "nested_removed": nested_removed,
                 "annotation_seconds": round(annotation_seconds,3),
                 "processing_seconds": round(elapsed, 3),
                 "inference_seconds": round(

@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import math
 import numpy as np
 import supervision as sv
+from .dedup import deduplicate
 
 
 @dataclass(frozen=True)
@@ -102,7 +103,11 @@ class FocusDetector:
         crop=self.detector.detect(frame[y1:y2,x1:x2])
         restored=restore_crop_detections(crop,bounds,width,height)
         merged,stats=merge_passes(full,restored)
+        before=len(merged)
+        merged=deduplicate(merged)
         self.last_detail={"full":len(full),"focus_raw":len(crop),"focus_usable":len(restored),"merged":len(merged),**stats}
+        if before!=len(merged):
+            self.last_detail["nested_removed"]=before-len(merged)
         return full,restored,merged
 
     def detect(self, frame):

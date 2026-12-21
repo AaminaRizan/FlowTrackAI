@@ -1,0 +1,55 @@
+# Deploy FlowTrackAI on Railway
+
+## 1. One public source repository
+
+This project uses Ultralytics YOLO26 exported weights. The candidate chose to publish the application source under AGPL-3.0. The LICENSE file is provided; retain package-specific notices and review the upstream licensing conditions at https://www.ultralytics.com/license. The assessment's private reference footage and raw private evidence must never be committed.
+
+Create an empty public GitHub repository named FlowTrackAI. From the existing project in PowerShell, first inspect your git status and remote. If there is an existing repository with private footage in its commit history, create a fresh clean repository instead of pushing that history. Do not overwrite an unrelated remote.
+
+```powershell
+cd C:\FlowTrackAI
+git init
+git status --short
+git remote -v
+git add .
+git add -f models/yolo26n_640/yolo26n.xml models/yolo26n_640/yolo26n.bin models/yolo26n_640/metadata.yaml
+git add -f models/yolo26n_960/yolo26n.xml models/yolo26n_960/yolo26n.bin models/yolo26n_960/metadata.yaml
+git add -f models/yolo26s_640/yolo26s.xml models/yolo26s_640/yolo26s.bin models/yolo26s_640/metadata.yaml
+git status --short
+git ls-files
+```
+
+Inspect the staged file list. It must not contain footage, private stills, personal or assessment-private files, model research samples, .venv, node_modules, credentials, or raw ground-truth/track exports. The three exact detection model directories are intentionally tracked; the exported model metadata is included. Ignore optional visual models unless you intentionally publish those too. If you see an unexpected file, unstage it and correct .gitignore before committing; do not push private history.
+
+For the new empty repository:
+
+```powershell
+git commit -m "FlowTrackAI assessment release"
+git branch -M main
+git remote add origin https://github.com/YOUR-USERNAME/FlowTrackAI.git
+git push -u origin main
+```
+
+Replace YOUR-USERNAME. If origin already exists, check that it is the correct repository before pushing (do not blindly add or replace it).
+
+## 2. Deploy in Railway, no local Docker
+
+1. Connect Railway to GitHub and select **New Project → Deploy from GitHub repo**. Choose your FlowTrackAI repository.
+2. Railway detects the root Dockerfile. It builds the React frontend and Python runtime remotely. A single Uvicorn process serves both the API and static frontend on the platform-assigned PORT. Do not make a separate frontend service.
+3. In service Variables, add FLOWTRACK_SOURCE_URL with the actual public repository HTTPS URL. This adds a source link to the web app.
+4. Keep one replica. Check the actual trial/resource allowance. Use two inference threads on the trial; on a service limited to one CPU, set FLOWTRACK_INFERENCE_THREADS to 1.
+5. The included railway.toml configures /api/health. Wait for a successful deployment. Open Settings → Networking → Public Networking → Generate Domain.
+6. Open the generated HTTPS domain in a browser. Verify Engine ready · V5, then process your own 10–15 second MP4 and confirm live progress, visible boxes/IDs, line edit, updated IN/OUT totals, and source link. Open /api/health to check version 1.5.0. Test a second video and verify fresh counters. Inspect deployment logs and resource usage.
+
+Official references:
+- https://docs.railway.com/builds/dockerfiles
+- https://docs.railway.com/networking/public-networking
+- https://docs.railway.com/networking/public-networking/specs-and-limits
+- https://docs.railway.com/pricing/plans
+- https://docs.railway.com/pricing/free-plan
+
+The current trial lists up to 1 GB RAM and 2 vCPU per service, with a $5 one-time 30-day grant. The normal Free plan lists 0.5 GB RAM, 1 vCPU and a monthly usage allowance. Confirm actual account limits, usage, expiration, and service sleep behavior; the app must remain available to reviewers, and a trial can stop when credits run out. No hosting cost or runtime guarantee is implied. Leave the dashboard/application closed when not testing. If Railway reports an out-of-memory error, first try one inference thread, no focus or optional overlays, and Nano 640 if appropriate; don't exceed your budget without a decision.
+
+The public Docker configuration caps uploads at 30 MiB, duration at 30s, decoded frames at 1800, and processing at 780s after decode/processing begins. It meets the assessment's minimum 15s / 720p / 25 MB capacity for ordinary 120 FPS or lower video. The host may still have additional upload/proxy limits. Railway documents an HTTP stream limit of 15 minutes with heartbeats; the app's 10-second heartbeats and hard timeout leave a margin. Local development still permits 180s / 150 MiB. Long videos may be too slow on the host. Docker build and actual deployment have not been run in the development environment; verify real inference through the hosted domain.
+
+If hosted deployment is blocked, notify recruiters before the deadline with a clear explanation and local demo/fallback. Never claim successful hosting until the link actually processes a fresh video.

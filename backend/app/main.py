@@ -18,7 +18,8 @@ from fastapi import (
 )
 
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from .pipeline.detector import (
     PersonDetector,
@@ -56,7 +57,7 @@ app = FastAPI(
         "People detection, tracking and "
         "bidirectional counting."
     ),
-    version="1.4.0",
+    version="1.5.0",
 )
 
 
@@ -71,6 +72,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 MODEL_CONFIGS = {
     "yolo26n_640": {
@@ -118,7 +121,7 @@ def get_detector(model_name, confidence=0.15):
             width=config["width"],
             confidence=confidence,
             iou_threshold=0.7,
-            threads=2,
+            threads=max(1,min(4,int(os.getenv("FLOWTRACK_INFERENCE_THREADS","2")))),
         )
     )
 
@@ -141,9 +144,11 @@ def encode_message(data):
 
 @app.get("/")
 def root():
+    if (FRONTEND_DIST / "index.html").is_file():
+        return FileResponse(FRONTEND_DIST / "index.html", headers={"Cache-Control":"no-cache"})
     return {
         "application": "FlowTrackAI",
-        "version": "1.4.0",
+        "version": "1.5.0",
         "documentation": "/docs",
     }
 
@@ -152,7 +157,7 @@ def root():
 def health():
     return {
         "status": "healthy",
-        "version": "1.4.0",
+        "version": "1.5.0",
         "busy": job_lock.locked(),
     }
 
@@ -161,6 +166,7 @@ def health():
 def models():
     return {
         "default": "yolo26n_960",
+        "source_url": os.getenv("FLOWTRACK_SOURCE_URL",""),
         "limits": {"max_duration": MAX_DURATION, "max_bytes": MAX_FILE_SIZE, "max_frames": MAX_FRAMES, "recount_bytes": MAX_RECOUNT_BYTES, "max_width": MAX_WIDTH, "max_height": MAX_HEIGHT},
         "visuals": {kind: installed_model(kind) is not None for kind in ("mask","pose")},
         "models": [
@@ -179,7 +185,7 @@ async def process_video(
     model: str = Form("yolo26n_960"),
     confidence: float = Form(0.15),
     focus_region: str = Form(""),
-    track_activation: float = Form(0.35),
+    track_activation: float = Form(0.25),
     masks: bool = Form(False),
     pose: bool = Form(False),
     x1: float = Form(0.1),
@@ -384,12 +390,16 @@ async def process_video(
                 detector = FocusDetector(detector,region)
             annotator = VisualAnnotator(kinds) if kinds else None
 
+            processing_limit=max(300,float(os.getenv("FLOWTRACK_MAX_PROCESSING_SECONDS","3600")), metadata.total_frames*(4.0 if region else 2.0)+120)
+            host_limit=float(os.getenv("FLOWTRACK_HARD_TIMEOUT_SECONDS","0"))
+            if host_limit>0:
+                processing_limit=min(processing_limit,host_limit)
             processor = VideoProcessor(
                 detector=detector,
                 tracker_config=TrackerConfig(activation_threshold=track_activation,high_confidence_threshold=track_activation),
                 annotator=annotator,
                 config=ProcessorConfig(
-                    max_processing_seconds=max(300, float(os.getenv("FLOWTRACK_MAX_PROCESSING_SECONDS", "3600")), metadata.total_frames * (4.0 if region else 2.0) + 120),
+                    max_processing_seconds=processing_limit,
                     enforce_video_limits=True,
                     counter_profile=counter_profile,
                     anchor_mode=anchor_mode,
@@ -496,3 +506,8 @@ async def process_video(
     )
 from backend.app.api.recount import router as recount_router
 app.include_router(recount_router)
+
+# Serve the compiled React app and API under the same origin in production.
+# Development continues to use the Vite proxy; no second production process.
+if FRONTEND_DIST.is_dir():
+    app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True), name="web")

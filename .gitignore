@@ -26,16 +26,13 @@ dist/
 .vscode/
 .DS_Store
 Thumbs.db
-# Development tests
-backend/tests/
-tests/
-tools/test_*.py
-.pytest_cache/
-
-# Private evaluation data
-outputs/
-samples/
-eval/private/
+# Private evidence and release archives
 *.tracks.json
 *.ground-truth.json
 *.details.json
+*.zip
+eval/private/
+
+backend/tests/
+tests/
+tools/test_*.py
