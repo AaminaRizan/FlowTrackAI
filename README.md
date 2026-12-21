@@ -1,6 +1,6 @@
-# FlowTrackAI — V5.1 Assessment Release Candidate
+# FlowTrackAI — People Detection, Tracking & Bidirectional Counting
 
-A CPU-based people counting and video analysis workspace designed for the Webtezza assessment. This is a complete source update to the previous project. The assessment requires **at least** 15 seconds of 720p/25 MB MP4; this version accepts longer clips locally.
+A CPU-based people-counting application developed for the Webtezza AI Developer Intern assessment. It detects people in uploaded MP4 footage, tracks them, and counts completed crossings of a user-defined finite boundary in both directions. The hosted and local configurations support more than the assessment minimum of 15 seconds at 720p and 25 MB.
 
 ## Quick start
 
@@ -8,7 +8,7 @@ For this assessment release, follow [the submission checklist](docs/SUBMISSION.m
 
 ## Install/update on Windows
 
-Stop both running terminals, unzip into the existing `C:\FlowTrackAI` directory, and overwrite source files. Retain your existing `.venv`, `models`, `samples`, and installed dependencies. This archive deliberately excludes model binaries, private footage, virtual environments, and node_modules.
+Stop both running terminals, unzip into the existing `C:\FlowTrackAI` directory, and overwrite source files. Retain your existing `.venv`, `models`, `samples`, and installed dependencies. Keep private footage, raw tracking exports, virtual environments and node_modules out of the public repository. Model exports required for the Docker build should be present at the documented paths.
 
 Terminal 1 (PowerShell):
 
@@ -39,7 +39,7 @@ The second command intentionally avoids a redundant GUI OpenCV installation; the
 
 ## Longer footage
 
-Default local safeguards: 600 seconds (10 minutes), 500 MiB, up to 1080p (1920×1080, set with FLOWTRACK_MAX_WIDTH / FLOWTRACK_MAX_HEIGHT), and 18,000 decoded frames. The detector resizes every frame to its own input size, so 1080p gives the same counts as 720p (measured on a 6 s CCTV segment: identical IN/OUT, events within 0.04 s, boxes within 1 px) for about 14% more processing time. The hosted Docker image allows 300 seconds (5 minutes), 150 MiB and 9,000 frames, because Railway closes streaming requests after 15 minutes (measured: a 299 s, 7,475-frame video took 334 s on 2 vCPU with a 464 MB peak). The server advertises these limits to the browser, and the processing timeout scales with frame count and has a one-hour floor locally. Recount accepts up to 128 MiB locally (64 MiB hosted) and the configured frame ceiling. The limits are configurable, rather than hardcoded in the UI. A value of zero disables the duration limit only:
+Default local safeguards: 600 seconds (10 minutes), 500 MiB, up to 1080p (1920×1080, set with FLOWTRACK_MAX_WIDTH / FLOWTRACK_MAX_HEIGHT), and 18,000 decoded frames. The detector resizes every frame to its own input size. In one Claude-reported six-second CCTV comparison, 720p and 1080p gave identical IN/OUT totals, events within 0.04 s and boxes within 1 px; 1080p cost about 14% more processing time. Other footage may differ. The hosted Docker image allows 300 seconds (5 minutes), 150 MiB and 9,000 frames, because Railway closes streaming requests after 15 minutes (Claude-reported development measurement: a 299 s, 7,475-frame video took 334 s on 2 vCPU with a 464 MB peak). The server advertises these limits to the browser, and the processing timeout scales with frame count and has a one-hour floor locally. Recount accepts up to 128 MiB locally (64 MiB hosted) and the configured frame ceiling. The limits are configurable, rather than hardcoded in the UI. A value of zero disables the duration limit only:
 
 ```powershell
 $env:FLOWTRACK_MAX_DURATION_SECONDS = "0"
@@ -59,7 +59,7 @@ ByteTrack activation and high-confidence thresholds default to 0.25 in the appli
 
 ### Occlusion-aware crossing confirmation (V5.1)
 
-The development replay of a real pedestrian clip showed abrupt changes in the detected bottom edge while the box top barely moved. A shape guard is now available and is the provisional default. It uses the same three-observation, 60 ms confirmation rule, but reinitializes a track's side state when a raw anchor crosses the finite segment within 100 ms and its normal displacement is dominated by an abrupt change in box geometry (>20% of the smaller box height, at least 12 pixels, and >1.5 times top-centre displacement). This is symmetric for IN/OUT, does not change detection or track IDs, and never invents missing feet. Existing Baseline, Confirmed and Strict profiles remain available for comparison. The counter is shared by processing and recount.
+The development replay of a real pedestrian clip showed abrupt changes in the detected bottom edge while the box top barely moved. A shape guard is now available and is the provisional default. It uses the same three-observation, 60 ms confirmation rule, but reinitializes a track's side state when a raw anchor crosses the finite segment within 100 ms and its normal displacement is dominated by an abrupt change in box geometry (>20% of the smaller box height, at least 12 pixels, and >1.5 times top-centre displacement). This is symmetric for IN/OUT, does not change detection or track IDs, and never invents missing feet. Existing Baseline, Confirmed and Strict profiles remain available for comparison. The counter is shared by processing and recount. A signed net segment-crossing tally cancels a movement that crosses the finite segment and then returns through it: this avoids counting a later crossing beyond an endpoint. Duplicate and backwards timestamps are ignored; non-finite input is rejected. Track state expires after the configured maximum gap.
 
 On the exact same cached tracking data (Nano 960; confidence .15, activation .25, bottom-centre, 10 px tolerance), Confirmed returned 27 IN / 30 OUT, Strict returned 21 IN / 19 OUT and Occlusion-aware returned 5 IN / 17 OUT. These **are predicted totals, not validated accuracy**. The profile was developed on this clip; compare event timestamps with reviewed labels, then test a separate clip. Guard resets are uncertain anchor discontinuities, not verified false events. The rule can suppress genuine crossings during occlusion or fast changes in scale; it is not camera stabilization and does not solve ID switches. Place a real boundary across the walking surface and label crossings using the same anchor convention.
 
@@ -81,7 +81,7 @@ Before processing another entire video, use the following command in the Windows
 
 Inspect the three JPEG comparisons and results.json in outputs/recall_probe/. White boxes meet the reference activation threshold; orange boxes are weak. Neither implies a confirmed track. Count real people and look for duplicate or false boxes, rather than choosing the most boxes. The CLI runs both passes on sampled frames only, not the whole clip. Add `--confidence 0.10` or `--time 3.5 3.98 4.5` for additional comparisons. Timing excludes startup and warm-up, and is not full end-to-end processing time.
 
-The V5.1 frontend warns if the backend does not report API version 1.5.1. If you see the old screen, make sure the updated archive was extracted directly into the project root and restart both servers.
+The V5.1 frontend displays the version reported by the backend. If you see the old screen, make sure the updated archive was extracted directly into the project root and restart both servers.
 
 ## Actual outlines and skeletons (requires two extra models)
 
@@ -105,8 +105,8 @@ Refresh the page. Analysis settings detects installed weights and leaves both op
 
 ## Workspace
 
-- Main video with neutral boxes before a confirmed crossing; ice-blue IN and amber OUT boxes and text labels reflect each track’s latest completed event at the playhead. Rewind, recount and IN/OUT swaps update the colors; candidates remain neutral and dashed. Selection uses a separate white outline. This changes visualization only, not counting.
-- Pale ice/dark workspace switch (sun/moon), video remains dark in both.
+- Main video with neutral boxes before a confirmed crossing; blue (#4FB3FF) IN and amber (#FFB547) OUT boxes and text labels reflect each track’s latest completed event at the playhead. Rewind, recount and IN/OUT swaps update the colors; candidates remain neutral and dashed. Selection uses a separate white outline. This changes visualization only, not counting.
+- Black Field Monitor workspace: full-height layout, neutral panels and a video-first view. Entry direction is selected from two labeled arrows computed from the line angle. Exact pixel coordinate inputs are available for the finite boundary.
 - Independent display controls, global current IN/OUT and final totals, selected-person inspection, real progress, cancellation, filmstrip thumbnails, crossing markers, and CSV.
 - Pose uses gray torso, muted green anatomical left and muted mauve anatomical right. Mask fills are neutral translucent. IN/OUT retain distinct blue and amber.
 - Recount does not reprocess video, discard masks, or replace candidate boxes.
@@ -117,24 +117,26 @@ Read [eval/README.md](eval/README.md) for the reproducible evaluation protocol. 
 
 ## Verification and limitations
 
-- 194 backend tests passed, including crop translation, crop-edge rejection, cross-pass merge, focus statistics, synthetic API streaming, synthetic line oscillation, fast crossings, re-entry, track loss, finite endpoints, shared live/recount logic, matching and full-clip validation, real thumbnail encoding from a synthetic long video, and the original detector/tracker tests. Synthetic tests do not establish real footage accuracy.
-- TypeScript production build and lint checks pass.
-- Actual-model comparison in the development environment was blocked after an unexpected outbound analytics connection. The candidate ran the V4 single-frame diagnostic on the pedestrian clip at 3.987s: Nano 640 full/focused 16/21 boxes, Nano 960 24/25, Small 640 18/24. At or above 35% confidence the merged sets had 15, 19 and 17 boxes respectively. The Nano 960 focused result also had a probable nested duplicate. These are box counts, not validated crossing accuracy. V5 defaults to full-frame-only Nano 960 with 25% tracker activation; focused mode remains optional. The V5.1 replay totals above are recorded; event-level real-clip accuracy still requires reviewed ground truth. Run the included local comparison tool to measure coverage, not labeled accuracy:
+- 201 backend tests passed on the latest uploaded source (independently rerun in the Linux development environment), including crop translation, crop-edge rejection, cross-pass merge, focus statistics, synthetic API streaming, synthetic line oscillation, fast crossings, re-entry, track loss, finite endpoints, shared live/recount logic, matching and full-clip validation, real thumbnail encoding from a synthetic long video, and the original detector/tracker tests. Synthetic tests do not establish real footage accuracy.
+- TypeScript production build and lint checks pass on the latest uploaded source. A fresh real-video smoke test in the development workspace was blocked by an unexpected analytics connection; its payload and necessity were not verified. This check does not establish an actual processing success or a new accuracy score. Verify the current deployment and dependency network behavior before using private footage.
+- The candidate ran the V4 single-frame diagnostic on the pedestrian clip at 3.987s: Nano 640 full/focused 16/21 boxes, Nano 960 24/25, Small 640 18/24. At or above 35% confidence the merged sets had 15, 19 and 17 boxes respectively. The Nano 960 focused result also had a probable nested duplicate. These are box counts, not validated crossing accuracy. V5 defaults to full-frame-only Nano 960 with 25% tracker activation; focused mode remains optional. The V5.1 replay totals above are recorded; event-level real-clip accuracy still requires reviewed ground truth. Run the included local comparison tool to measure coverage, not labeled accuracy:
 
 ```powershell
 cd C:\FlowTrackAI
 .\.venv\Scripts\python.exe tools\compare_recall_profiles.py samples\pedestrian.mp4 --start 6 --frames 65 --output eval\coverage_comparison.json
 ```
 
-- Real optional-model exports/inference and the complete revised visual browser flow still require local tests. Synthetic mask tests verify the math, not real-world coverage.
+- Claude benchmarked actual YOLO26n-seg and YOLO26n-pose exports on reference footage. Segmentation boxes matched 90–94% of detector boxes and pose matched 54–82% (IoU ≥0.5); those are match rates, not counting or keypoint accuracy. The optional weights are not bundled with this release; synthetic tests verify postprocessing math.
 - The assessment still requires event-level ground truth for at least two clips, expected vs actual counts, and hosted availability. A higher detection count can include false positives. Do not report coverage as accuracy.
 - Actual hardware is reported by the API. The 4 GB Windows CPU may be slow; no guarantee of realtime inference.
 - Rotation metadata is rejected; use upright browser-playable MP4. Exact browser/PyAV timestamp alignment should still be checked for variable-frame-rate video.
-- No reference footage is included. Keep private clips and credentials out of public repositories. The candidate chose public AGPL-3.0 licensing; see LICENSE and Ultralytics model metadata; review third-party notices. Set FLOWTRACK_SOURCE_URL on Railway for the public source link.
+- Keep reference footage, private renders, raw track/ground-truth files and credentials out of the public repository. The candidate chose public AGPL-3.0 licensing; see LICENSE and Ultralytics model metadata; review third-party notices. Set FLOWTRACK_SOURCE_URL on Railway for the public source link.
 
-## AI assistance
+## AI assistance and external code
 
-ChatGPT assisted with design, implementation, synthetic regression tests, the evaluation workflow, debugging and documentation. Claude supplied earlier research and benchmark scripts as described in the development conversation. The candidate should review and explain the code, manually review the footage, run the local evaluation, and update this disclosure to accurately record all AI assistance used in the final submission. No measured real-video accuracy is claimed by this source package.
+ChatGPT and Claude were both used during development. ChatGPT assisted with the initial architecture, Python/React implementation, debugging and regression tests, evaluation tools, deployment configuration, and iterative UI design. Claude researched model and tracker choices, benchmarked OpenVINO/ONNX and optional visual models, checked detector parity, tested streaming and memory, reviewed and helped fix counting edge cases, and contributed the black Field Monitor frontend, direction/coordinate controls, video validation and extended-upload experiments. The final detector/tracker use Ultralytics-exported pretrained YOLO26 weights, OpenVINO and the trackers ByteTrack implementation; the custom crossing state is implemented in backend/app/pipeline/counting.py and reused for recounting.
+
+The candidate selected the design and deployment approach, ran local and hosted trials, reported observed limitations, and worked through the implementation step by step with the assistants. The candidate must independently review the final code and complete the manual event-label validation and recording. The two-clip accuracy report is not supplied as an assumed or fabricated result; include the actual reviewed report before submission. Update this disclosure if additional AI tools or external examples are used.
 
 ## License
 

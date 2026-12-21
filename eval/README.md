@@ -8,7 +8,7 @@ The assessment's priority is accurate bidirectional crossings, not simply the nu
 2. Put a line across a real walking route, away from major occlusions where possible. Confirm IN and OUT arrow meanings. For a controlled comparison to the previous run, keep its exact line and direction.
 3. Open **Manual validation**. All predicted tracks, crossing markers and counts are hidden. Review the entire video at 0.5× or step through it. Count a person when their feet (or estimated floor position if hidden) complete a crossing of the finite segment from one side to the other. Don't count a person merely appearing on one side, standing on the line, turning back without crossing, or crossing an extension beyond the endpoints. A genuine return crossing is another event.
 4. Pause/seek to the crossing time and press **+ Mark IN** or **+ Mark OUT** once per actual person. Multiple people can cross at the same time: mark each individually. Remove any mistakes with the X. Confirm you reviewed the entire clip, then **Save ground truth**.
-5. Close Manual validation without changing the boundary or direction. Use Nano 960, confidence 15%, Confirmed, bottom-center and 10px for the first comparison (starting configuration only). Leave optional pose and silhouettes off.
+5. Close Manual validation without changing the boundary or direction. Use Nano 960, confidence 15%, track activation 25%, Occlusion-aware, bottom-center and 10px for the first comparison (starting configuration only). Leave optional pose and silhouettes off.
 6. Select **Count people**, and when complete expand **Crossings** and select **Export tracking JSON**. The files share the clip name. Recounting with another policy, tolerance or anchor needs no new inference.
 
 ## Compare cached tracks
@@ -19,7 +19,7 @@ Run in the project root (replace the paths if your browser saves downloads elsew
 .\.venv\Scripts\python.exe tools\evaluate_tracks.py --truth "$HOME\Downloads\pedestrian.ground-truth.json" --tracks "$HOME\Downloads\pedestrian.tracks.json" --out eval\pedestrian_comparison.csv
 ```
 
-The CLI checks video metadata, line/direction, full-clip temporal coverage and review status. The default grid compares 3 confirmation policies × 4 pixel tolerances × 2 anchors. The CSV includes manually expected and automatically actual IN/OUT counts, absolute count error, matched events, extra events, missed events, precision, recall and F1. The associated details JSON includes each match, missed label and extra crossing.
+The CLI checks video metadata, line/direction, full-clip temporal coverage and review status. The comparator evaluates the selected confirmation policies, pixel tolerances and anchors against the same tracks. The CSV includes manually expected and automatically actual IN/OUT counts, absolute count error, matched events, extra events, missed events, precision, recall and F1. The associated details JSON includes each match, missed label and extra crossing.
 
 Events are matched one-to-one in the same direction within ±0.6 seconds. This matching is approximate: close crossings cannot be distinguished by person identity from timestamp alone. Review ambiguous matches against footage. A score of zero on a nonempty reference is not a passing result, and a score of one on an empty clip does not demonstrate counting ability.
 

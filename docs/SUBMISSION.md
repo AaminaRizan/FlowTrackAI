@@ -1,4 +1,4 @@
-# Submission checklist (4–8 hours remaining)
+# Submission checklist
 
 Prioritize the mandatory assessment over experiments. The supplied research is documented, and unit tests are not claimed as real count accuracy.
 
@@ -9,21 +9,21 @@ Prioritize the mandatory assessment over experiments. The supplied research is d
 - Follow [RAILWAY.md](RAILWAY.md). Start the remote deployment build before labeling the clips.
 
 ## Next: two real-clip accuracy checks
-Use one continuous pedestrian clip and one continuous CCTV clip; trim a reference segment locally to 10–15s if necessary (no title cards or camera cuts). Place the finite line across actual pedestrian motion, not across a wall or foreground objects. Select entry arrow direction. Use two distinct file names. Do not commit the input clips.
+Use two distinct, continuous shots. The suggested private clips are samples/cctv_08-23.mp4 (source 8–23 s) and samples/walking_16.6-31.mp4 (source 16.6–31 s). They contain different viewpoints and motion. The pedestrian clip remains useful for documenting heavy occlusion. Label the two chosen clips before examining their results. Place the finite line across actual pedestrian motion, not across a wall or foreground objects. Use the coordinate inputs if helpful, then select one of the entry-direction buttons. For the 1280×720 CCTV clip, a starting boundary to review visually is (370,380) to (1010,662), with the entry arrow pointing up/right; for the 1280×720 walking clip, try (80,540) to (1200,540), entry up. These are candidate virtual boundaries chosen from sampled frames, not automatic or verified optimal placements. Adjust before labeling if needed. Use two distinct file names. Do not commit the input clips.
 
 For each:
 1. Import the video; position the correct line and entry direction before analysis.
 2. Open **Manual validation**. Play slowly, pause/step and mark every real completed IN or OUT crossing at its time. Do not count people who appear on the other side, turn back or cross beyond the ends of the segment. Mark review complete; Save ground truth.
 3. Close manual mode. Keep the line/direction unchanged. Analyze once. Review counted events, note any misses (occlusion or lost ID) and extras (duplicate ID or anchor jitter).
-4. Expand Crossings → Export tracking JSON. Keep both exports.
+4. Expand Crossings → Export tracking JSON. Keep both exports. Clear any selected track before exporting and do not change the line or entry direction after saving ground truth.
 
 Use **two independent clips**. You may tune countdown parameters on the first (no extra detector inference required) but hold those settings fixed for the second; document the decision. No need for a broad grid search at this stage.
 
-Put the four exported JSONs in one folder. If saved in Downloads, run:
+Put the four exported JSONs in one dedicated folder, for example Downloads/FlowTrackValidation. Run:
 
 ```powershell
 cd C:\FlowTrackAI
-.\.venv\Scripts\python.exe tools\submission_report.py --folder "$HOME\Downloads"
+.\.venv\Scripts\python.exe tools\submission_report.py --folder "$HOME\Downloads\FlowTrackValidation"
 ```
 
 Use a dedicated folder if there are older exports with conflicting names. The script requires at least two complete reviewed pairs, matches metadata/boundary and events, and generates eval/TEST_SUMMARY.md. It also creates outputs/submission_report_details.json (private, ignored by Git); use that to inspect missed or extra events. Replace REVIEW REQUIRED comments in the report with your actual observations before committing the summary. Do not publish raw private tracks, private frames or videos.
