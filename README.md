@@ -105,7 +105,7 @@ Refresh the page. Analysis settings detects installed weights and leaves both op
 
 ## Workspace
 
-- Main video with neutral bounding boxes and clearly marked unconfirmed candidate boxes.
+- Main video with neutral boxes before a confirmed crossing; ice-blue IN and amber OUT boxes and text labels reflect each track’s latest completed event at the playhead. Rewind, recount and IN/OUT swaps update the colors; candidates remain neutral and dashed. Selection uses a separate white outline. This changes visualization only, not counting.
 - Pale ice/dark workspace switch (sun/moon), video remains dark in both.
 - Independent display controls, global current IN/OUT and final totals, selected-person inspection, real progress, cancellation, filmstrip thumbnails, crossing markers, and CSV.
 - Pose uses gray torso, muted green anatomical left and muted mauve anatomical right. Mask fills are neutral translucent. IN/OUT retain distinct blue and amber.

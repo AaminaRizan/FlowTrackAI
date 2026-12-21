@@ -1,10 +1,10 @@
-import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react'
+import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react'
 import type { CSSProperties, PointerEvent, KeyboardEvent, RefObject } from 'react'
-import type { Frame, Line, Point, Annotation, FocusRegion } from '../types'
-import { clamp,frameAt,pixelLine } from '../lib/geometry'
+import type { Frame, Line, Point, Annotation, FocusRegion, Crossing } from '../types'
+import { clamp,frameAt,pixelLine,indexCrossings,crossingDirectionAt } from '../lib/geometry'
 
 type Props={
- url:string;videoRef:RefObject<HTMLVideoElement|null>;line:Line;frames:Frame[];selected:number|null;
+ url:string;videoRef:RefObject<HTMLVideoElement|null>;line:Line;frames:Frame[];crossings:readonly Crossing[];selected:number|null;
  showBoxes:boolean;showIds:boolean;showAnchors:boolean;showCandidates:boolean;showMasks:boolean;showPose:boolean;overlays:Record<number,Annotation[]>;locked:boolean;
  onReady:(video:HTMLVideoElement)=>void;onError:()=>void;onTime:(time:number)=>void;
  onPlaying:(playing:boolean)=>void;onLine:(line:Line)=>void;onCommit:(line:Line)=>void;onSelect:(id:number|null)=>void;
@@ -14,7 +14,9 @@ export function VideoStage(props:Props){
  const {url,videoRef,line,locked}=props
  const stage=useRef<HTMLDivElement>(null),canvas=useRef<HTMLCanvasElement>(null)
  const latest=useRef(props)
- useLayoutEffect(()=>{latest.current=props})
+ const directionIndex=useMemo(()=>indexCrossings(props.crossings),[props.crossings])
+ const latestIndex=useRef(directionIndex)
+ useLayoutEffect(()=>{latest.current=props;latestIndex.current=directionIndex})
  const [aspect,setAspect]=useState(16/9)
  const [size,setSize]=useState({w:0,h:0})
  const drag=useRef<{part:'start'|'end'|'line';base:Line;origin:Point;current:Line}|null>(null)
@@ -67,18 +69,26 @@ export function VideoStage(props:Props){
      const [a,b,d,e]=person.xyxy
      const x=a*sx,y=b*sy,bw=(d-a)*sx,bh=(e-b)*sy
      const selected=p.selected===person.track_id
+     const direction=crossingDirectionAt(latestIndex.current,person.track_id,frame.timestamp)
+     // Keep the established ice/amber palette reserved for confirmed events.
+     const color=direction==='IN'?'#A8D4EE':direction==='OUT'?'#E5BA79':'#e7f1f7'
      if(p.showBoxes||selected){
-       ctx.strokeStyle=selected?'#ffffff':'rgba(231,241,247,.85)'
-       ctx.lineWidth=selected?2.5:1.2
+       // Dark backing improves contrast against bright footage. A separate
+       // white outline marks selection without hiding the crossing direction.
+       if(selected){ctx.strokeStyle='#ffffff';ctx.lineWidth=1.5;ctx.strokeRect(x-2,y-2,bw+4,bh+4)}
+       ctx.strokeStyle='rgba(10,15,18,.65)';ctx.lineWidth=direction?4:2.5;ctx.strokeRect(x,y,bw,bh)
+       ctx.strokeStyle=direction||selected?color:'rgba(231,241,247,.85)'
+       ctx.lineWidth=selected?2.5:direction?2:1.2
        ctx.strokeRect(x,y,bw,bh)
        if(selected&&!p.showMasks){ctx.fillStyle='rgba(255,255,255,.08)';ctx.fillRect(x,y,bw,bh)}
      }
      if(p.showIds||selected){
        ctx.font='10px "JetBrains Mono", monospace'
-       const label='#'+person.track_id,tw=ctx.measureText(label).width+8
-       ctx.fillStyle=selected?'#e7f1f7':'rgba(12,18,23,.88)'
+       // Text provides a redundant direction cue for accessibility.
+       const label='#'+person.track_id+(direction?' '+direction:''),tw=ctx.measureText(label).width+8
+       ctx.fillStyle='rgba(12,18,23,.90)'
        ctx.fillRect(x,y,tw,16)
-       ctx.fillStyle=selected?'#10171d':'#e7f1f7'
+       ctx.fillStyle=color
        ctx.fillText(label,x+4,y+11)
      }
      if(p.showAnchors){
@@ -132,7 +142,7 @@ export function VideoStage(props:Props){
    const ro=new ResizeObserver(()=>{setSize({w:el.clientWidth,h:el.clientHeight});draw(drawnTime.current)})
    ro.observe(el);return()=>ro.disconnect()
  },[draw])
- useEffect(()=>{draw(drawnTime.current)},[line,props.frames,props.selected,props.showBoxes,props.showIds,props.showAnchors,props.showCandidates,props.showMasks,props.showPose,props.overlays,size,draw])
+ useEffect(()=>{draw(drawnTime.current)},[line,props.frames,directionIndex,props.selected,props.showBoxes,props.showIds,props.showAnchors,props.showCandidates,props.showMasks,props.showPose,props.overlays,size,draw])
  useEffect(()=>{
    const v=videoRef.current;if(!v)return
    let vf=0,raf=0,disposed=false

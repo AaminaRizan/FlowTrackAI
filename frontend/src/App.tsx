@@ -14,6 +14,7 @@ import {useFilmstrip} from './hooks/useFilmstrip'
 import './App.css'
 
 type Phase='empty'|'preview'|'processing'|'complete'
+const NO_CROSSINGS: readonly import('./types').Crossing[]=[]
 const INITIAL_PROGRESS:Progress={stage:'Uploading video',percent:null,processed:0,total:0}
 function sameLine(a:Line,b:Line){return JSON.stringify(a)===JSON.stringify(b)}
 function boundaryOf(line:Line):Boundary{return {start:[...line.start],end:[...line.end],entry_side:line.entry_side}}
@@ -208,7 +209,7 @@ export default function App(){
         {!url?<div className={'dropzone '+(dragging?'dragging':'')} onDragOver={e=>{e.preventDefault();setDragging(true)}} onDragLeave={()=>setDragging(false)} onDrop={fileDropped}>
           <div className="drop-icon"><Upload size={30} strokeWidth={1.5}/></div><h2>Drop your video here</h2><p>MP4 · {durationLabel.trim()} · {Math.round(limits.max_bytes/1024/1024)} MB · 720p</p><button className="button primary" onClick={()=>input.current?.click()}>Choose video</button>
         </div>:<div className="stage-container">
-          <VideoStage key={url} url={url} videoRef={videoRef} line={line} frames={manualMode?[]:result?.frames??[]} selected={manualMode?null:selected} showBoxes={boxes} showIds={ids} showAnchors={anchors} showCandidates={showCandidates} showMasks={showMasks} showPose={showPose} overlays={result?.overlays??{}} locked={isProcessing||!dimensions} onReady={onReady} onError={videoError} onTime={setTime} onPlaying={setPlaying} onLine={updateLine} onCommit={next=>void commitLine(next)} onSelect={setSelected} focusRegion={manualMode?null:focusRegion} editingFocus={editingFocus&&!manualMode} onFocus={commitFocus}/>
+          <VideoStage key={url} url={url} videoRef={videoRef} line={line} frames={manualMode?[]:result?.frames??[]} crossings={result&&!stale&&!manualMode?result.events:NO_CROSSINGS} selected={manualMode?null:selected} showBoxes={boxes} showIds={ids} showAnchors={anchors} showCandidates={showCandidates} showMasks={showMasks} showPose={showPose} overlays={result?.overlays??{}} locked={isProcessing||!dimensions} onReady={onReady} onError={videoError} onTime={setTime} onPlaying={setPlaying} onLine={updateLine} onCommit={next=>void commitLine(next)} onSelect={setSelected} focusRegion={manualMode?null:focusRegion} editingFocus={editingFocus&&!manualMode} onFocus={commitFocus}/>
           {result&&!manualMode&&<div className="monitor-hud"><span><span className="hud-dot"/> {currentFrame?.people.length??0} TRACKED</span>{showCandidates&&<span>{currentFrame?.candidates?.length??0} CANDIDATES</span>}{currentFrame?.detection_summary?.focus_added!==undefined&&<span>+{currentFrame.detection_summary.focus_added} FOCUS{currentFrame.detection_summary.nested_removed?' · −'+currentFrame.detection_summary.nested_removed+' DUP':''}</span>}<span>F {String(currentFrame?.frame_index??0).padStart(4,'0')}</span></div>}
           {isProcessing&&<ProcessingOverlay progress={progress} onCancel={()=>job.current?.abort()}/>}
         </div>}
@@ -218,7 +219,7 @@ export default function App(){
         <button className={showCandidates?'layer active':'layer'} aria-pressed={showCandidates} onClick={()=>setShowCandidates(!showCandidates)}><CircleDot size={14}/> Candidates</button>
         <button className={showMasks?'layer active':'layer'} aria-pressed={showMasks} title={available.mask?"Toggle analyzed body silhouettes":"Optional segmentation model not installed"} disabled={!result?.visuals?.includes('mask')} onClick={()=>setShowMasks(!showMasks)}><Scan size={14}/> Outlines</button>
         <button className={showPose?'layer active':'layer'} aria-pressed={showPose} title={available.pose?"Toggle analyzed body joints":"Optional pose model not installed"} disabled={!result?.visuals?.includes('pose')} onClick={()=>setShowPose(!showPose)}><PersonStanding size={14}/> Joints</button>
-        </div></div><div className="transport">
+        </div>{result&&!manualMode&&!stale&&boxes&&<div className="tracking-legend" aria-label="Box color shows the last confirmed crossing at the playhead" title="Box colors show the last confirmed crossing at the playhead."><span><i className="track-swatch in"/> IN</span><span><i className="track-swatch out"/> OUT</span><span><i className="track-swatch"/> Not crossed</span></div>}</div><div className="transport">
           <div className="transport-left">
             <button className="icon-button" title="Previous frame" aria-label="Previous frame" disabled={isProcessing||!validVideo} onClick={()=>step(-1)}><SkipBack size={17}/></button>
             <button className="play-button" title={playing?'Pause':'Play'} aria-label={playing?'Pause':'Play'} disabled={isProcessing||!validVideo} onClick={togglePlay}>{playing?<Pause size={19}/>:<Play size={19}/>}</button>

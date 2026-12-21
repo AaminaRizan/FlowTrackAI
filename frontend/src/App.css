@@ -37,3 +37,11 @@
 .focus-region{position:absolute;pointer-events:none;border:1px dashed rgba(225,241,249,.85);background:rgba(220,238,246,.035);z-index:2}.focus-region span{position:absolute;left:0;top:0;white-space:nowrap;background:rgba(12,18,23,.85);color:#e2edf2;padding:3px 5px;font:10px 'JetBrains Mono',monospace}.focus-draw{position:absolute;inset:0;z-index:5;cursor:crosshair;touch-action:none}.focus-controls{border-top:1px solid var(--border);padding-top:12px;display:flex;flex-direction:column;gap:8px}.focus-title{font-size:11px;font-weight:600;color:var(--text)}
 
 .source-link{font-size:11px;color:var(--muted);text-decoration:underline;text-underline-offset:3px;white-space:nowrap}@media(max-width:520px){.source-link{display:none}}
+
+/* Direction legend uses the fixed video-overlay colors in either theme. */
+.overlay-toolbar{flex-wrap:wrap}
+.tracking-legend{margin-left:auto;display:flex;gap:11px;align-items:center;flex-wrap:wrap;color:var(--muted);font:10px 'JetBrains Mono',monospace}
+.tracking-legend span{display:inline-flex;gap:5px;align-items:center;white-space:nowrap}
+.track-swatch{display:inline-block;width:10px;height:10px;border:1px solid #73838d;background:#e7f1f7;border-radius:2px}
+.track-swatch.in{background:#a8d4ee}.track-swatch.out{background:#e5ba79}
+@media(max-width:520px){.tracking-legend{margin-left:0;padding:2px 3px 3px}}
