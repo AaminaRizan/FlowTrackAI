@@ -12,6 +12,7 @@ import {CountingPanel} from './components/CountingPanel'
 import {GroundTruthPanel} from './components/GroundTruthPanel'
 import {LineControls} from './components/LineControls'
 import {useFilmstrip} from './hooks/useFilmstrip'
+import {describeUnplayable,isMp4Container} from './lib/fileCheck'
 import './App.css'
 
 type Phase='empty'|'preview'|'processing'|'complete'
@@ -43,7 +44,7 @@ export default function App(){
  const [dragging,setDragging]=useState(false)
  const [manualMode,setManualMode]=useState(false),[manualEvents,setManualEvents]=useState<ManualEvent[]>([])
  const [manualBoundary,setManualBoundary]=useState<Boundary|null>(null),[manualReviewed,setManualReviewed]=useState(false)
- const manualId=useRef(0)
+ const manualId=useRef(0),fileRef=useRef<File|null>(null)
  const manualBoundaryChanged=!!manualBoundary&&JSON.stringify(manualBoundary)!==JSON.stringify(boundaryOf(line))
  const input=useRef<HTMLInputElement>(null),videoRef=useRef<HTMLVideoElement>(null),workspace=useRef<HTMLDivElement>(null)
  const job=useRef<AbortController|null>(null),recountJob=useRef<AbortController|null>(null),sequence=useRef(0)
@@ -61,6 +62,8 @@ export default function App(){
  const chosenVisual=currentFrame&&selected!==null?result?.overlays?.[currentFrame.frame_index]?.find(a=>a.track_id===selected):undefined
  const durationLabel=limits.max_duration>0?(limits.max_duration/60).toFixed(1).replace(/\.0$/,'')+' min':'No fixed duration'
  const frameW=dimensions?.width??1280,frameH=dimensions?.height??720
+ const tooLarge=(w:number,h:number)=>Math.max(w,h)>limits.max_width||Math.min(w,h)>limits.max_height
+ const resolutionLabel=`${limits.max_height}p`
  const inDir=entryDirection(line,frameW,frameH,line.entry_side),outDir=entryDirection(line,frameW,frameH,line.entry_side===1?-1:1)
  const defaultLine=sameLine({...line,band:DEFAULT_LINE.band,counter_profile:DEFAULT_LINE.counter_profile,anchor_mode:DEFAULT_LINE.anchor_mode,entry_side:DEFAULT_LINE.entry_side},DEFAULT_LINE)
  function applyLine(next:Line){videoRef.current?.pause();updateLine(next);void commitLine(next)}
@@ -98,21 +101,22 @@ export default function App(){
    videoRef.current?.pause();queuedSeek.current=null;resumeAfterScrub.current=false
    setFocusRegion(null);setEditingFocus(false);setManualEvents([]);setManualBoundary(null);setManualReviewed(false);setManualMode(false);manualId.current=0;setResult(null);setAnalyzedLine(null);setRecounting(false);setRecountSeconds(undefined);setSelected(null);setTime(0);setPlaying(false);setError('');setLine(DEFAULT_LINE);setDimensions(null);setDuration(0)
  }
- function selectFile(f:File|undefined){
+ async function selectFile(f:File|undefined){
    if(!f||isProcessing)return
-   if(!f.name.toLowerCase().endsWith('.mp4')){setError('Choose an MP4 video.');return}
+   if(!f.name.toLowerCase().endsWith('.mp4')){setError('Choose an MP4 video file (.mp4).');return}
+   if(!(await isMp4Container(f))){setError("This file isn't a valid MP4 video. Choose an .mp4 file exported from a camera or video editor.");return}
    if(f.size===0||f.size>limits.max_bytes){setError('Choose a non-empty MP4 no larger than '+Math.round(limits.max_bytes/1024/1024)+' MB.');return}
-   reset();setFile(f);setUrl(URL.createObjectURL(f));setPhase('preview')
+   reset();fileRef.current=f;setFile(f);setUrl(URL.createObjectURL(f));setPhase('preview')
  }
- function fileChanged(e:ChangeEvent<HTMLInputElement>){selectFile(e.target.files?.[0]);e.target.value=''}
- function fileDropped(e:DragEvent){e.preventDefault();setDragging(false);selectFile(e.dataTransfer.files[0])}
+ function fileChanged(e:ChangeEvent<HTMLInputElement>){void selectFile(e.target.files?.[0]);e.target.value=''}
+ function fileDropped(e:DragEvent){e.preventDefault();setDragging(false);void selectFile(e.dataTransfer.files[0])}
  function onReady(v:HTMLVideoElement){
    setDimensions({width:v.videoWidth,height:v.videoHeight});setDuration(v.duration)
    if(!Number.isFinite(v.duration)||(limits.max_duration>0&&v.duration>limits.max_duration+.05))setError('Video exceeds the configured '+limits.max_duration+' second limit.')
-   else if(Math.max(v.videoWidth,v.videoHeight)>1280||Math.min(v.videoWidth,v.videoHeight)>720)setError('Maximum supported resolution is 720p.')
+   else if(tooLarge(v.videoWidth,v.videoHeight))setError(`This video is ${v.videoWidth}×${v.videoHeight}. The maximum supported resolution is ${limits.max_width}×${limits.max_height} (${resolutionLabel}).`)
  }
- function clearVideo(){if(isProcessing)return;reset();setFile(null);setUrl(null);setPhase('empty')}
- const validVideo=!!file&&!!dimensions&&Number.isFinite(duration)&&duration>0&&(limits.max_duration<=0||duration<=limits.max_duration+.05)&&Math.max(dimensions.width,dimensions.height)<=1280&&Math.min(dimensions.width,dimensions.height)<=720
+ function clearVideo(){if(isProcessing)return;reset();fileRef.current=null;setFile(null);setUrl(null);setPhase('empty')}
+ const validVideo=!!file&&!!dimensions&&Number.isFinite(duration)&&duration>0&&(limits.max_duration<=0||duration<=limits.max_duration+.05)&&!tooLarge(dimensions.width,dimensions.height)
  async function analyse(){
    if(!file||!validVideo||isProcessing||manualMode||editingFocus)return
    if(engineVersion!=='1.5.1'){setError('Restart the V5.1 backend before analysis.');return}
@@ -197,7 +201,7 @@ export default function App(){
    if(region[2]-region[0]<.08||region[3]-region[1]<.08||(region[2]-region[0])*(region[3]-region[1])>.9){setError('Draw a region at least 8% of frame width and height, smaller than the full frame.');return}
    setFocusRegion(region);setEditingFocus(false);setError('')
  }
- const videoError=()=>{setDimensions(null);setError('Your browser cannot play this MP4. Re-export it as H.264 and try again.')}
+ const videoError=()=>{setDimensions(null);const f=file;if(f)void describeUnplayable(f).then(message=>{if(f===fileRef.current)setError(message)})}
  return <div className="app-shell">
    <header className="topbar">
      <div className="brand"><span className="brand-mark" aria-hidden="true"/><h1>FlowTrack<span>AI</span></h1></div>
@@ -223,7 +227,7 @@ export default function App(){
           <div className="toolbar-right">{result&&!manualMode&&!stale&&boxes&&<div className="tracking-legend" aria-label="Blue: crossed IN. Amber: crossed OUT. White: not crossed yet." title="A box turns blue or amber when that person's crossing is counted."><span><i className="track-swatch in"/> Crossed in</span><span><i className="track-swatch out"/> Crossed out</span><span><i className="track-swatch"/> Not crossed</span></div>}</div>
         </div>}
         {!url?<div className={'dropzone '+(dragging?'dragging':'')} onDragOver={e=>{e.preventDefault();setDragging(true)}} onDragLeave={()=>setDragging(false)} onDrop={fileDropped}>
-          <div className="drop-frame"><Upload className="drop-icon" size={26} strokeWidth={1.4}/><h2>Drop a video to start</h2><p>MP4 · {durationLabel.trim()} · {Math.round(limits.max_bytes/1024/1024)} MB · up to 720p</p><button className="button primary" onClick={()=>input.current?.click()}>Choose video</button></div>
+          <div className="drop-frame"><Upload className="drop-icon" size={26} strokeWidth={1.4}/><h2>Drop a video to start</h2><p>MP4 · {durationLabel.trim()} · {Math.round(limits.max_bytes/1024/1024)} MB · up to {resolutionLabel}</p><button className="button primary" onClick={()=>input.current?.click()}>Choose video</button></div>
         </div>:<div className="stage-container">
           <VideoStage key={url} url={url} videoRef={videoRef} line={line} frames={manualMode?[]:result?.frames??[]} crossings={result&&!stale&&!manualMode?result.events:NO_CROSSINGS} selected={manualMode?null:selected} showBoxes={boxes} showIds={ids} showAnchors={anchors} showCandidates={showCandidates} showMasks={showMasks} showPose={showPose} overlays={result?.overlays??{}} locked={isProcessing||!dimensions} onReady={onReady} onError={videoError} onTime={setTime} onPlaying={setPlaying} onLine={updateLine} onCommit={next=>void commitLine(next)} onSelect={setSelected} focusRegion={manualMode?null:focusRegion} editingFocus={editingFocus&&!manualMode} onFocus={commitFocus}/>
           {result&&!manualMode&&<div className="monitor-hud"><span><span className="hud-dot"/> {currentFrame?.people.length??0} TRACKED</span><span className="hud-count"><span className="in">IN {String(currentCounts?.in??0).padStart(2,'0')}</span><span className="out">OUT {String(currentCounts?.out??0).padStart(2,'0')}</span></span>{showCandidates&&<span>{currentFrame?.candidates?.length??0} CANDIDATES</span>}{currentFrame?.detection_summary?.focus_added!==undefined&&<span>+{currentFrame.detection_summary.focus_added} FOCUS{currentFrame.detection_summary.nested_removed?' · −'+currentFrame.detection_summary.nested_removed+' DUP':''}</span>}<span>F {String(currentFrame?.frame_index??0).padStart(4,'0')}</span></div>}

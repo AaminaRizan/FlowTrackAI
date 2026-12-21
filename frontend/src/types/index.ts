@@ -32,4 +32,4 @@ export type Annotation = {track_id:number; mask?:number[]; pose?:([number,number
 export type AnnotationFrame = {frame_index:number; people:Annotation[]}
 export type Limits = {max_duration:number;max_bytes:number;max_frames:number;recount_bytes:number;max_width:number;max_height:number}
 export type VisualAvailability = Record<VisualKind,boolean>
-export const DEFAULT_LIMITS:Limits={max_duration:180,max_bytes:150*1024*1024,max_frames:12000,recount_bytes:32*1024*1024,max_width:1280,max_height:720}
+export const DEFAULT_LIMITS:Limits={max_duration:600,max_bytes:500*1024*1024,max_frames:18000,recount_bytes:128*1024*1024,max_width:1920,max_height:1080}

@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterator
+import logging
 import math
 
 import av
@@ -9,6 +10,9 @@ import numpy as np
 
 
 from .limits import MAX_FILE_SIZE, MAX_DURATION, MAX_WIDTH, MAX_HEIGHT, MAX_FRAMES
+
+
+logger = logging.getLogger(__name__)
 
 
 class VideoValidationError(ValueError):
@@ -140,8 +144,9 @@ class VideoReader:
             raise
 
         except Exception as error:
+            logger.warning("Cannot read uploaded video: %s", error)
             raise VideoValidationError(
-                f"Cannot read video: {error}"
+                "This file could not be read as a video. Check that it is an MP4 and that it is not damaged."
             ) from error
 
         if width <= 0 or height <= 0:
@@ -156,7 +161,7 @@ class VideoReader:
                 or min(width, height) > MAX_HEIGHT
             ):
                 raise VideoValidationError(
-                    "Maximum supported resolution is 720p."
+                    f"Maximum supported resolution is {MAX_WIDTH}x{MAX_HEIGHT} ({MAX_HEIGHT}p)."
                 )
 
             if MAX_DURATION > 0 and duration > MAX_DURATION + 0.05:
@@ -294,6 +299,7 @@ class VideoReader:
             raise
 
         except Exception as error:
+            logger.warning("Video decoding failed: %s", error)
             raise VideoValidationError(
-                f"Video decoding failed: {error}"
+                "The video stopped decoding part-way through. The file may be incomplete or damaged; re-export it and try again."
             ) from error

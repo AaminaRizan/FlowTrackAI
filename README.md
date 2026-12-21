@@ -39,7 +39,7 @@ The second command intentionally avoids a redundant GUI OpenCV installation; the
 
 ## Longer footage
 
-Default local safeguards: 600 seconds (10 minutes), 500 MiB, 720p, and 18,000 decoded frames. The hosted Docker image allows 300 seconds (5 minutes), 150 MiB and 9,000 frames, because Railway closes streaming requests after 15 minutes (measured: a 299 s, 7,475-frame video took 334 s on 2 vCPU with a 464 MB peak). The server advertises these limits to the browser, and the processing timeout scales with frame count and has a one-hour floor locally. Recount accepts up to 128 MiB locally (64 MiB hosted) and the configured frame ceiling. The limits are configurable, rather than hardcoded in the UI. A value of zero disables the duration limit only:
+Default local safeguards: 600 seconds (10 minutes), 500 MiB, up to 1080p (1920×1080, set with FLOWTRACK_MAX_WIDTH / FLOWTRACK_MAX_HEIGHT), and 18,000 decoded frames. The detector resizes every frame to its own input size, so 1080p gives the same counts as 720p (measured on a 6 s CCTV segment: identical IN/OUT, events within 0.04 s, boxes within 1 px) for about 14% more processing time. The hosted Docker image allows 300 seconds (5 minutes), 150 MiB and 9,000 frames, because Railway closes streaming requests after 15 minutes (measured: a 299 s, 7,475-frame video took 334 s on 2 vCPU with a 464 MB peak). The server advertises these limits to the browser, and the processing timeout scales with frame count and has a one-hour floor locally. Recount accepts up to 128 MiB locally (64 MiB hosted) and the configured frame ceiling. The limits are configurable, rather than hardcoded in the UI. A value of zero disables the duration limit only:
 
 ```powershell
 $env:FLOWTRACK_MAX_DURATION_SECONDS = "0"
