@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react'
 import type { CSSProperties, PointerEvent, KeyboardEvent, RefObject } from 'react'
 import type { Frame, Line, Point, Annotation, FocusRegion, Crossing } from '../types'
-import { clamp,frameAt,pixelLine,indexCrossings,crossingDirectionAt,indexHeadings } from '../lib/geometry'
+import { clamp,frameAt,pixelLine,indexCrossings,crossingDirectionAt } from '../lib/geometry'
 import { PALETTE, LABEL_FONT } from '../lib/palette'
 
 type Props={
@@ -11,15 +11,14 @@ type Props={
  onPlaying:(playing:boolean)=>void;onLine:(line:Line)=>void;onCommit:(line:Line)=>void;onSelect:(id:number|null)=>void;
  focusRegion:FocusRegion|null;editingFocus:boolean;onFocus:(region:FocusRegion)=>void;
 }
-type TagStyle='counted'|'heading'|'neutral'
-// counted: solid colour tag, dark text. heading: dark tag, coloured text. neutral: dark tag, white text.
+type TagStyle='counted'|'neutral'
+// counted: solid colour tag with dark text. neutral: dark tag with white text.
 function drawTag(ctx:CanvasRenderingContext2D,x:number,y:number,label:string,color:string,style:TagStyle){
  ctx.font=LABEL_FONT
  const tw=ctx.measureText(label).width+10,th=16,ly=y-th>=0?y-th:y
  ctx.fillStyle=style==='counted'?color:PALETTE.chip
  ctx.fillRect(x,ly,tw,th)
- if(style==='heading'){ctx.strokeStyle=color;ctx.lineWidth=1;ctx.strokeRect(x+.5,ly+.5,tw-1,th-1)}
- ctx.fillStyle=style==='counted'?PALETTE.ink:style==='heading'?color:PALETTE.neutralLabel
+ ctx.fillStyle=style==='counted'?PALETTE.ink:PALETTE.neutralLabel
  ctx.fillText(label,x+5,ly+11.5)
 }
 export function VideoStage(props:Props){
@@ -29,10 +28,7 @@ export function VideoStage(props:Props){
  const directionIndex=useMemo(()=>indexCrossings(props.crossings),[props.crossings])
  const latestIndex=useRef(directionIndex)
  const [aspect,setAspect]=useState(16/9)
- const [dims,setDims]=useState({w:0,h:0})
- const headingIndex=useMemo(()=>indexHeadings(props.frames,line,dims.w,dims.h),[props.frames,line,dims])
- const latestHeadings=useRef(headingIndex)
- useLayoutEffect(()=>{latest.current=props;latestIndex.current=directionIndex;latestHeadings.current=headingIndex})
+ useLayoutEffect(()=>{latest.current=props;latestIndex.current=directionIndex})
  const [size,setSize]=useState({w:0,h:0})
  const drag=useRef<{part:'start'|'end'|'line';base:Line;origin:Point;current:Line}|null>(null)
  const focusDrag=useRef<Point|null>(null)
@@ -86,21 +82,19 @@ export function VideoStage(props:Props){
      const [a,b,d,e]=person.xyxy
      const x=a*sx,y=b*sy,bw=(d-a)*sx,bh=(e-b)*sy
      const selected=p.selected===person.track_id
-     // Counted: confirmed crossing at the playhead (matches the counters).
-     // Heading: display-only walking direction from recent motion.
+     // A person turns blue or amber only once their crossing is confirmed at
+     // the playhead, exactly when the matching counter goes up. Everyone else stays white.
      const direction=crossingDirectionAt(latestIndex.current,person.track_id,frame.timestamp)
-     const heading=direction?null:latestHeadings.current.get(frame.frame_index)?.get(person.track_id)??null
-     const shown=direction??heading
-     const color=shown==='IN'?PALETTE.in:shown==='OUT'?PALETTE.out:PALETTE.neutral
+     const color=direction==='IN'?PALETTE.in:direction==='OUT'?PALETTE.out:PALETTE.neutral
      const fill=direction==='IN'?PALETTE.inFill:direction==='OUT'?PALETTE.outFill:null
      if(p.showBoxes||selected){
        if(fill&&!p.showMasks){ctx.fillStyle=fill;ctx.fillRect(x,y,bw,bh)}
        ctx.strokeStyle=PALETTE.halo;ctx.lineWidth=direction?4:3;ctx.strokeRect(x,y,bw,bh)
-       ctx.strokeStyle=color;ctx.lineWidth=direction?2:heading?1.5:1;ctx.strokeRect(x,y,bw,bh)
+       ctx.strokeStyle=color;ctx.lineWidth=direction?2:1;ctx.strokeRect(x,y,bw,bh)
      }
      // The text repeats the direction, so colour is never the only cue.
-     const label='#'+person.track_id+(direction?' '+direction+' ✓':heading?' '+heading:'')
-     const style:TagStyle=direction?'counted':heading?'heading':'neutral'
+     const label='#'+person.track_id+(direction?' '+direction:'')
+     const style:TagStyle=direction?'counted':'neutral'
      if(selected){chosen={x,y,bw,bh,label,color,style}}
      else if(p.showIds)tags.push({x,y,label,color,style})
      if(p.showAnchors){
@@ -111,8 +105,8 @@ export function VideoStage(props:Props){
        }
      }
    }
-   // Counted tags go on top of heading and plain tags, so a ✓ is never hidden in a crowd.
-   const rank={neutral:0,heading:1,counted:2} as const
+   // Counted tags go on top of plain tags, so a crossing is never hidden in a crowd.
+   const rank={neutral:0,counted:1} as const
    tags.sort((a,b)=>rank[a.style]-rank[b.style])
    for(const t of tags)drawTag(ctx,t.x,t.y,t.label,t.color,t.style)
    // Draw the selection last so neighbouring labels never cover it.
@@ -126,7 +120,7 @@ export function VideoStage(props:Props){
      ctx.moveTo(l+len,bt);ctx.lineTo(l,bt);ctx.lineTo(l,bt-len)
      ctx.lineCap='square';ctx.strokeStyle=PALETTE.halo;ctx.lineWidth=4;ctx.stroke()
      ctx.strokeStyle=PALETTE.selected;ctx.lineWidth=2;ctx.stroke();ctx.lineCap='butt'
-     drawTag(ctx,x,y-g,chosen.label,chosen.style==='neutral'?PALETTE.selected:chosen.color,chosen.style==='neutral'?'counted':chosen.style)
+     drawTag(ctx,x,y-g,chosen.label,chosen.style==='neutral'?PALETTE.selected:chosen.color,'counted')
    }
    // Show the selected person's recent measured counting-anchor path (not prediction).
    if(p.selected!==null && frame){
@@ -175,7 +169,7 @@ export function VideoStage(props:Props){
    const ro=new ResizeObserver(()=>{setSize({w:el.clientWidth,h:el.clientHeight});draw(drawnTime.current)})
    ro.observe(el);return()=>ro.disconnect()
  },[draw])
- useEffect(()=>{draw(drawnTime.current)},[line,props.frames,directionIndex,headingIndex,props.selected,props.showBoxes,props.showIds,props.showAnchors,props.showCandidates,props.showMasks,props.showPose,props.overlays,size,draw])
+ useEffect(()=>{draw(drawnTime.current)},[line,props.frames,directionIndex,props.selected,props.showBoxes,props.showIds,props.showAnchors,props.showCandidates,props.showMasks,props.showPose,props.overlays,size,draw])
  useEffect(()=>{
    const v=videoRef.current;if(!v)return
    let vf=0,raf=0,disposed=false
@@ -272,7 +266,7 @@ export function VideoStage(props:Props){
  const lineStyle:CSSProperties={left:`${line.start[0]*100}%`,top:`${line.start[1]*100}%`,width:Math.hypot(dx,dy),transform:`translateY(-50%) rotate(${Math.atan2(dy,dx)}rad)`}
  return <div className="video-fit" style={{'--video-ratio':aspect} as CSSProperties}>
    <div ref={stage} className="video-stage" style={{aspectRatio:aspect}}>
-     <video ref={videoRef} src={url} preload="auto" playsInline onLoadedMetadata={e=>{const v=e.currentTarget;setAspect(v.videoWidth/v.videoHeight||16/9);setDims({w:v.videoWidth,h:v.videoHeight});props.onReady(v)}} onError={props.onError}/>
+     <video ref={videoRef} src={url} preload="auto" playsInline onLoadedMetadata={e=>{const v=e.currentTarget;setAspect(v.videoWidth/v.videoHeight||16/9);props.onReady(v)}} onError={props.onError}/>
      <canvas ref={canvas} className="video-canvas" onPointerDown={selectPerson} aria-label="Person tracking and counting boundary overlay"/>
      {displayedFocus&&<div className="focus-region" style={{left:displayedFocus[0]*100+'%',top:displayedFocus[1]*100+'%',width:(displayedFocus[2]-displayedFocus[0])*100+'%',height:(displayedFocus[3]-displayedFocus[1])*100+'%'}}><span>Focus region</span></div>}
      {!locked&&props.editingFocus&&<div className="focus-draw" onPointerDown={startFocus} onPointerMove={moveFocus} onPointerUp={endFocus} onPointerCancel={()=>{focusDrag.current=null;setDraftFocus(null)}} aria-label="Drag a rectangle around distant people"/>}
