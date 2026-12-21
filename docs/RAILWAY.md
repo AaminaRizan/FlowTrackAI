@@ -39,7 +39,7 @@ Replace YOUR-USERNAME. If origin already exists, check that it is the correct re
 3. In service Variables, add FLOWTRACK_SOURCE_URL with the actual public repository HTTPS URL. This adds a source link to the web app.
 4. Keep one replica. Check the actual trial/resource allowance. Use two inference threads on the trial; on a service limited to one CPU, set FLOWTRACK_INFERENCE_THREADS to 1.
 5. The included railway.toml configures /api/health. Wait for a successful deployment. Open Settings → Networking → Public Networking → Generate Domain.
-6. Open the generated HTTPS domain in a browser. Verify Engine ready · V5, then process your own 10–15 second MP4 and confirm live progress, visible boxes/IDs, line edit, updated IN/OUT totals, and source link. Open /api/health to check version 1.5.0. Test a second video and verify fresh counters. Inspect deployment logs and resource usage.
+6. Open the generated HTTPS domain in a browser. Verify Engine ready · V5.1, then process your own 10–15 second MP4 and confirm live progress, visible boxes/IDs, line edit, updated IN/OUT totals, and source link. Open /api/health to check version 1.5.1. Test a second video and verify fresh counters. Inspect deployment logs and resource usage.
 
 Official references:
 - https://docs.railway.com/builds/dockerfiles

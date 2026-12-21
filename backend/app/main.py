@@ -57,7 +57,7 @@ app = FastAPI(
         "People detection, tracking and "
         "bidirectional counting."
     ),
-    version="1.5.0",
+    version="1.5.1",
 )
 
 
@@ -148,7 +148,7 @@ def root():
         return FileResponse(FRONTEND_DIST / "index.html", headers={"Cache-Control":"no-cache"})
     return {
         "application": "FlowTrackAI",
-        "version": "1.5.0",
+        "version": "1.5.1",
         "documentation": "/docs",
     }
 
@@ -157,7 +157,7 @@ def root():
 def health():
     return {
         "status": "healthy",
-        "version": "1.5.0",
+        "version": "1.5.1",
         "busy": job_lock.locked(),
     }
 

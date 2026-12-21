@@ -1,7 +1,7 @@
 export type Point = [number, number]
 export type Counts = { in: number; out: number }
 export type Direction = 'IN' | 'OUT'
-export type CounterProfile = 'baseline' | 'balanced' | 'strict'
+export type CounterProfile = 'baseline' | 'balanced' | 'strict' | 'occlusion'
 export type FocusRegion = [number,number,number,number]
 export type DetectionSummary = {full:number;merged:number;focus_raw?:number;focus_usable?:number;focus_added?:number;focus_matched?:number;nested_removed?:number}
 export type AnchorMode = 'bottom' | 'center'
@@ -13,7 +13,7 @@ export type Metadata = { width: number; height: number; fps: number; duration: n
 export type Person = { track_id: number; xyxy: [number, number, number, number]; confidence: number; anchor: Point; counting?:CountingDebug|null }
 export type Frame = { frame_index: number; timestamp: number; people: Person[]; candidates?:Candidate[]; detection_summary?:DetectionSummary; counts: Counts }
 export type Crossing = { track_id: number; direction: Direction; timestamp: number }
-export type RecountResult = { status: 'completed'; counting_line: Pick<Line,'start'|'end'|'band'|'entry_side'>; counter_profile?:CounterProfile; anchor_mode?:AnchorMode; counts: Counts; events: Crossing[]; frames: Frame[]; processing_seconds?: number }
+export type RecountResult = { status: 'completed'; counting_line: Pick<Line,'start'|'end'|'band'|'entry_side'>; counter_profile?:CounterProfile; anchor_mode?:AnchorMode; counts: Counts; events: Crossing[]; frames: Frame[]; occlusion_resets?:number; processing_seconds?: number }
 export type Result = RecountResult & { metadata: Metadata; model: string; statistics: Record<string, number>; confidence?:number; focus_region?:FocusRegion|null; track_activation?:number; visuals?:VisualKind[]; overlays?:Record<number,Annotation[]>; thumbnails?:string[]; hardware?:{device:string;processor:string;logical_cpus:number} }
 export type StreamRecord =
   | { type: 'status'; status: string; message?: string; metadata?: Metadata }
@@ -25,7 +25,7 @@ export type StreamRecord =
   | { type: 'heartbeat' }
   | { type: 'cancelled'; message?: string }
 export type Progress = { stage: string; percent: number | null; processed: number; total: number; elapsed?: number }
-export const DEFAULT_LINE: Line = {start: [.1,.5],end: [.9,.5],band: 10,entry_side: 1,counter_profile:"balanced",anchor_mode:"bottom"}
+export const DEFAULT_LINE: Line = {start: [.1,.5],end: [.9,.5],band: 10,entry_side: 1,counter_profile:"occlusion",anchor_mode:"bottom"}
 export type Candidate = {xyxy: Person['xyxy']; confidence: number}
 export type VisualKind = 'mask' | 'pose'
 export type Annotation = {track_id:number; mask?:number[]; pose?:([number,number,number]|null)[]}

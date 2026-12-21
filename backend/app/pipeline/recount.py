@@ -78,6 +78,7 @@ def recount_video(
         "counter_profile": counter_profile,
         "anchor_mode": anchor_mode,
         "counts": counter.totals(),
+        "occlusion_resets": counter.occlusion_resets,
         "events": events,
         "frames": updated_frames,
     }

@@ -276,6 +276,7 @@ class VideoProcessor:
             "counter_profile": self.config.counter_profile,
             "anchor_mode": self.config.anchor_mode,
             "counts": counter.totals(),
+            "occlusion_resets": counter.occlusion_resets,
             "events": crossing_events,
             "frames": frame_results,
             "statistics": {
@@ -308,6 +309,7 @@ class VideoProcessor:
             "processed_frames": processed_frames,
             "total_frames": processed_frames,
             "counts": counter.totals(),
+            "occlusion_resets": counter.occlusion_resets,
         })
 
         return result

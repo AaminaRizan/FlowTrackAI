@@ -42,7 +42,7 @@ class RecountRequest(BaseModel):
 
     band: float = Field(default=10, gt=0, le=100)
     entry_side: Literal[-1, 1] = 1
-    counter_profile: Literal["baseline","balanced","strict"] = "balanced"
+    counter_profile: Literal["baseline","balanced","strict","occlusion"] = "occlusion"
     anchor_mode: Literal["bottom","center"] = "bottom"
 
     frames: list[FrameData] = Field(

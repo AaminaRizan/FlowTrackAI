@@ -110,7 +110,7 @@ export default function App(){
  const validVideo=!!file&&!!dimensions&&Number.isFinite(duration)&&duration>0&&(limits.max_duration<=0||duration<=limits.max_duration+.05)&&Math.max(dimensions.width,dimensions.height)<=1280&&Math.min(dimensions.width,dimensions.height)<=720
  async function analyse(){
    if(!file||!validVideo||isProcessing||manualMode||editingFocus)return
-   if(engineVersion!=='1.5.0'){setError('Restart the V5 backend before analysis.');return}
+   if(engineVersion!=='1.5.1'){setError('Restart the V5.1 backend before analysis.');return}
    const v=videoRef.current;if(!v)return
    v.pause();v.currentTime=0;setTime(0)
    sequence.current++;recountJob.current?.abort();setResult(null);setAnalyzedLine(null);setSelected(null);setRecounting(false);setRecountSeconds(undefined);setError('');setPhase('processing');setProgress(INITIAL_PROGRESS)
@@ -196,12 +196,12 @@ export default function App(){
  return <div className={"app-shell "+(iceLight?"ice-light":"")}>
    <header className="topbar">
      <div className="brand"><span className="brand-icon"><ScanLine size={25} strokeWidth={1.7}/></span><h1>FlowTrack<span>AI</span></h1></div>
-     <div className="top-actions">{sourceUrl&&<a className="source-link" href={sourceUrl} target="_blank" rel="noopener noreferrer">Source code</a>}<button className="icon-button theme-button" aria-label={iceLight?"Switch to dark workspace":"Switch to light ice workspace"} title={iceLight?"Dark workspace":"Light ice workspace"} onClick={()=>setIceLight(v=>!v)}>{iceLight?<Moon size={17}/>:<Sun size={17}/>}</button><div className="engine-status"><span className={'status-dot '+server}/>{server==='online'?(engineVersion==='1.5.0'?'Engine ready · V5':'Engine ready · old backend'):server==='busy'?'Engine busy':server==='offline'?'Engine offline':'Connecting'}</div><button className="button primary" onClick={()=>input.current?.click()} disabled={isProcessing}><Upload size={15}/> {file?'New video':'Import video'}</button></div>
+     <div className="top-actions">{sourceUrl&&<a className="source-link" href={sourceUrl} target="_blank" rel="noopener noreferrer">Source code</a>}<button className="icon-button theme-button" aria-label={iceLight?"Switch to dark workspace":"Switch to light ice workspace"} title={iceLight?"Dark workspace":"Light ice workspace"} onClick={()=>setIceLight(v=>!v)}>{iceLight?<Moon size={17}/>:<Sun size={17}/>}</button><div className="engine-status"><span className={'status-dot '+server}/>{server==='online'?(engineVersion==='1.5.1'?'Engine ready · V5.1':'Engine ready · old backend'):server==='busy'?'Engine busy':server==='offline'?'Engine offline':'Connecting'}</div><button className="button primary" onClick={()=>input.current?.click()} disabled={isProcessing}><Upload size={15}/> {file?'New video':'Import video'}</button></div>
    </header>
    <input ref={input} type="file" accept="video/mp4,.mp4" hidden onChange={fileChanged}/>
    <main className="workspace" ref={workspace}>
     {error&&<div className="alert" role="alert"><AlertCircle size={17}/><span>{error}</span><button className="icon-button" aria-label="Dismiss error" onClick={()=>setError('')}><X size={16}/></button></div>}
-    {engineVersion&&engineVersion!=='1.5.0'&&<div className="alert" role="alert">This backend is not V5. Stop the old server and restart it from the updated project.</div>}
+    {engineVersion&&engineVersion!=='1.5.1'&&<div className="alert" role="alert">This backend is not V5.1. Stop the old server and restart it from the updated project.</div>}
     <div className="workspace-grid">
       <section className="video-area" aria-label="Video workspace">
         <div className="video-toolbar"><div className="file-label"><FileVideo size={16}/><span>{file?.name??'Footage'}</span></div>{file&&<div className="file-meta mono">{dimensions?`${dimensions.width}×${dimensions.height}`:'—'} {Number.isFinite(duration)&&duration>0?' · '+timecode(duration):''}<button disabled={isProcessing} className="icon-button" onClick={clearVideo} aria-label="Remove video"><X size={15}/></button></div>}</div>
@@ -263,13 +263,14 @@ export default function App(){
             {(!available.mask||!available.pose)&&<p className="hint">Export optional models using the README setup. They never change counts.</p>}
             {visuals.length>0&&<p className="hint">Visual models add inference time.</p>}
             </div>
-            <label>Crossing confirmation<select value={line.counter_profile} disabled={isProcessing||manualMode} onChange={e=>{const next={...line,counter_profile:e.target.value as CounterProfile};updateLine(next);void commitLine(next)}}><option value="balanced">Confirmed · 3 observations</option><option value="baseline">Baseline · 1 observation</option><option value="strict">Strict · 4 observations</option></select></label>
+            <label>Crossing confirmation<select value={line.counter_profile} disabled={isProcessing||manualMode} onChange={e=>{const next={...line,counter_profile:e.target.value as CounterProfile};updateLine(next);void commitLine(next)}}><option value="occlusion">Occlusion-aware · 3 observations</option><option value="balanced">Confirmed · 3 observations</option><option value="baseline">Baseline · 1 observation</option><option value="strict">Strict · 4 observations</option></select></label>
+            {line.counter_profile==="occlusion"&&<p className="hint">Rejects sudden box-shape jumps at the line. Genuine crossings during heavy occlusion may be missed.</p>}
             <label>Counting anchor<select value={line.anchor_mode} disabled={isProcessing||manualMode} onChange={e=>{const next={...line,anchor_mode:e.target.value as AnchorMode};updateLine(next);void commitLine(next)}}><option value="bottom">Bottom center (feet)</option><option value="center">Box center (occlusion test)</option></select></label>
             <label>Boundary tolerance <span className="mono">{line.band} px</span><input type="range" min={1} max={40} step={1} value={line.band} disabled={isProcessing} onChange={e=>updateLine({...line,band:Number(e.target.value)})} onPointerUp={()=>void commitLine(line)} onKeyUp={()=>void commitLine(line)}/></label>
             <label className="check"><input type="checkbox" checked={boxes} onChange={e=>setBoxes(e.target.checked)}/> Bounding boxes</label>
             <label className="check"><input type="checkbox" checked={ids} onChange={e=>setIds(e.target.checked)}/> Tracking IDs</label>
             <label className="check"><input type="checkbox" checked={anchors} onChange={e=>setAnchors(e.target.checked)}/> Anchors and tolerance band</label>
-            {result&&<dl className="run-facts"><dt>Model</dt><dd>{result.model}</dd><dt>Runtime</dt><dd>OpenVINO CPU</dd><dt>Hardware</dt><dd>{result.hardware?.processor??"CPU"}</dd><dt>Threads available</dt><dd>{result.hardware?.logical_cpus??"—"}</dd><dt>Tracking</dt><dd>ByteTrack · {Math.round((result.track_activation??.35)*100)}%</dd><dt>Focus candidates</dt><dd>{result.statistics.focus_added??0} added before nested guard</dd><dt>Nested removed</dt><dd>{result.statistics.nested_removed??0}</dd><dt>Processing</dt><dd>{result.statistics.processing_seconds.toFixed(2)} s</dd><dt>Processing speed</dt><dd>{result.statistics.processing_fps.toFixed(2)} FPS</dd></dl>}
+            {result&&<dl className="run-facts"><dt>Model</dt><dd>{result.model}</dd><dt>Runtime</dt><dd>OpenVINO CPU</dd><dt>Hardware</dt><dd>{result.hardware?.processor??"CPU"}</dd><dt>Threads available</dt><dd>{result.hardware?.logical_cpus??"—"}</dd><dt>Tracking</dt><dd>ByteTrack · {Math.round((result.track_activation??.35)*100)}%</dd><dt>Focus candidates</dt><dd>{result.statistics.focus_added??0} added before nested guard</dd><dt>Nested removed</dt><dd>{result.statistics.nested_removed??0}</dd>{result.counter_profile==="occlusion"&&<><dt>Uncertain anchor resets</dt><dd>{result.occlusion_resets??0}</dd></>}<dt>Processing</dt><dd>{result.statistics.processing_seconds.toFixed(2)} s</dd><dt>Processing speed</dt><dd>{result.statistics.processing_fps.toFixed(2)} FPS</dd></dl>}
           </div>
         </details>
       </aside>

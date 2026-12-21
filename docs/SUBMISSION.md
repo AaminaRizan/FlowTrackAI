@@ -5,7 +5,7 @@ Prioritize the mandatory assessment over experiments. The supplied research is d
 ## Now: deploy and validate
 - Extract this source update into C:\FlowTrackAI. Preserve .venv, existing models and samples.
 - Stop old Vite/backend processes. Double-click run_local.bat or run it from PowerShell. Open http://127.0.0.1:8000.
-- Confirm Engine ready · V5. Use the same configuration on the public host and local tests: Nano 960, detector confidence 15%, track activation 25%, Confirmed, bottom-center, 10px tolerance, focus and visual models OFF. These are provisional choices, not proven optimal.
+- Confirm Engine ready · V5.1. Use the same configuration on the public host and local tests: Nano 960, detector confidence 15%, track activation 25%, Occlusion-aware, bottom-center, 10px tolerance, focus and visual models OFF. These are provisional choices, not proven optimal.
 - Follow [RAILWAY.md](RAILWAY.md). Start the remote deployment build before labeling the clips.
 
 ## Next: two real-clip accuracy checks

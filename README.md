@@ -1,4 +1,4 @@
-# FlowTrackAI — V5 Assessment Release Candidate
+# FlowTrackAI — V5.1 Assessment Release Candidate
 
 A CPU-based people counting and video analysis workspace designed for the Webtezza assessment. This is a complete source update to the previous project. The assessment requires **at least** 15 seconds of 720p/25 MB MP4; this version accepts longer clips locally.
 
@@ -55,7 +55,13 @@ Keep practical file and frame ceilings, especially on a 4 GB machine or a public
 
 New default: YOLO26n_960 (544x960 input), 0.15 confidence, NMS IoU 0.7. Select Nano 640 (fast), Nano 960 (balanced), or Small 640 (detail) in Analysis settings. The model name and confidence are attached to each result. Changing either requires new inference. These settings are hypotheses based on the supplied research, not validated accuracy winners.
 
-ByteTrack activation and high-confidence thresholds default to 0.25 in the application (an experimental starting point); two consecutive frames are required, and the lost buffer is 45 frames. Unmatched detections appear as dashed candidates with confidence and no ID, and do not count. Tracking state is per video. Count only completed crossings by confirmed track IDs using a finite line segment and a tolerance band. V3 defaults to Confirmed: a three-point median anchor and three consecutive observations on the far side of the band spanning at least 60 ms. Baseline preserves the previous single-observation policy; Strict uses four observations spanning at least 120 ms and a five-point median. The default is a hypothesis, not a measured winner. Confirmation can delay events or miss a crossing right at the end of a video or a very rapid reversal. The center anchor is an experiment for occluded feet, not a universal replacement. Direction, line, anchor and confirmation changes use cached tracks.
+ByteTrack activation and high-confidence thresholds default to 0.25 in the application (an experimental starting point); two consecutive frames are required, and the lost buffer is 45 frames. Unmatched detections appear as dashed candidates with confidence and no ID, and do not count. Tracking state is per video. Count only completed crossings by confirmed track IDs using a finite line segment and a tolerance band. Confirmed uses a three-point median anchor and three consecutive observations on the far side of the band spanning at least 60 ms. Baseline preserves the previous single-observation policy; Strict uses four observations spanning at least 120 ms and a five-point median. V5.1 defaults to Occlusion-aware (explained below), a provisional choice pending independent validation. Confirmation can delay events or miss a crossing right at the end of a video or a very rapid reversal. The center anchor is an experiment for occluded feet, not a universal replacement. Direction, line, anchor and confirmation changes use cached tracks.
+
+### Occlusion-aware crossing confirmation (V5.1)
+
+The development replay of a real pedestrian clip showed abrupt changes in the detected bottom edge while the box top barely moved. A shape guard is now available and is the provisional default. It uses the same three-observation, 60 ms confirmation rule, but reinitializes a track's side state when a raw anchor crosses the finite segment within 100 ms and its normal displacement is dominated by an abrupt change in box geometry (>20% of the smaller box height, at least 12 pixels, and >1.5 times top-centre displacement). This is symmetric for IN/OUT, does not change detection or track IDs, and never invents missing feet. Existing Baseline, Confirmed and Strict profiles remain available for comparison. The counter is shared by processing and recount.
+
+On the exact same cached tracking data (Nano 960; confidence .15, activation .25, bottom-centre, 10 px tolerance), Confirmed returned 27 IN / 30 OUT, Strict returned 21 IN / 19 OUT and Occlusion-aware returned 5 IN / 17 OUT. These **are predicted totals, not validated accuracy**. The profile was developed on this clip; compare event timestamps with reviewed labels, then test a separate clip. Guard resets are uncertain anchor discontinuities, not verified false events. The rule can suppress genuine crossings during occlusion or fast changes in scale; it is not camera stabilization and does not solve ID switches. Place a real boundary across the walking surface and label crossings using the same anchor convention.
 
 ## Small-person detection (V4)
 
@@ -75,7 +81,7 @@ Before processing another entire video, use the following command in the Windows
 
 Inspect the three JPEG comparisons and results.json in outputs/recall_probe/. White boxes meet the reference activation threshold; orange boxes are weak. Neither implies a confirmed track. Count real people and look for duplicate or false boxes, rather than choosing the most boxes. The CLI runs both passes on sampled frames only, not the whole clip. Add `--confidence 0.10` or `--time 3.5 3.98 4.5` for additional comparisons. Timing excludes startup and warm-up, and is not full end-to-end processing time.
 
-The V5 frontend warns if the backend does not report API version 1.5.0. If you see the old screen, make sure the updated archive was extracted directly into the project root and restart both servers.
+The V5.1 frontend warns if the backend does not report API version 1.5.1. If you see the old screen, make sure the updated archive was extracted directly into the project root and restart both servers.
 
 ## Actual outlines and skeletons (requires two extra models)
 
@@ -107,13 +113,13 @@ Refresh the page. Analysis settings detects installed weights and leaves both op
 
 ## Accuracy workflow (V3)
 
-Read [eval/README.md](eval/README.md) for the reproducible evaluation protocol. Use Manual validation before analysis: choose a sensible boundary, review the clip without predictions, mark every completed crossing, acknowledge the full-clip review and save ground truth. Close manual mode, keep the same line/direction, run analysis and use Crossings → Export tracking JSON. Both JSON exports are created locally. The offline comparator evaluates 24 configurations on the exact same stored trajectories, with no additional inference. Test at least two independent clips; don't tune on every clip and call the resulting score unseen-video accuracy.
+Read [eval/README.md](eval/README.md) for the reproducible evaluation protocol. Use Manual validation before analysis: choose a sensible boundary, review the clip without predictions, mark every completed crossing, acknowledge the full-clip review and save ground truth. Close manual mode, keep the same line/direction, run analysis and use Crossings → Export tracking JSON. Both JSON exports are created locally. The offline comparator evaluates the selected counting configurations on the exact same stored trajectories, with no additional inference. Test at least two independent clips; don't tune on every clip and call the resulting score unseen-video accuracy.
 
 ## Verification and limitations
 
 - 194 backend tests passed, including crop translation, crop-edge rejection, cross-pass merge, focus statistics, synthetic API streaming, synthetic line oscillation, fast crossings, re-entry, track loss, finite endpoints, shared live/recount logic, matching and full-clip validation, real thumbnail encoding from a synthetic long video, and the original detector/tracker tests. Synthetic tests do not establish real footage accuracy.
 - TypeScript production build and lint checks pass.
-- Actual-model comparison in the development environment was blocked after an unexpected outbound analytics connection. The candidate ran the V4 single-frame diagnostic on the pedestrian clip at 3.987s: Nano 640 full/focused 16/21 boxes, Nano 960 24/25, Small 640 18/24. At or above 35% confidence the merged sets had 15, 19 and 17 boxes respectively. The Nano 960 focused result also had a probable nested duplicate. These are box counts, not validated crossing accuracy. V5 defaults to full-frame-only Nano 960 with 25% tracker activation; focused mode remains optional. No new real-clip accuracy result is claimed. Run the included local comparison tool to measure coverage, not labeled accuracy:
+- Actual-model comparison in the development environment was blocked after an unexpected outbound analytics connection. The candidate ran the V4 single-frame diagnostic on the pedestrian clip at 3.987s: Nano 640 full/focused 16/21 boxes, Nano 960 24/25, Small 640 18/24. At or above 35% confidence the merged sets had 15, 19 and 17 boxes respectively. The Nano 960 focused result also had a probable nested duplicate. These are box counts, not validated crossing accuracy. V5 defaults to full-frame-only Nano 960 with 25% tracker activation; focused mode remains optional. The V5.1 replay totals above are recorded; event-level real-clip accuracy still requires reviewed ground truth. Run the included local comparison tool to measure coverage, not labeled accuracy:
 
 ```powershell
 cd C:\FlowTrackAI

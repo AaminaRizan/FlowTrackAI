@@ -97,6 +97,7 @@ class CountingPolicy:
     confirmation_seconds: float = 0.0
     median_window: int = 1
     confirmation_gap: float = 0.25
+    occlusion_guard: bool = False
 
     def __post_init__(self):
         if self.observations < 1 or self.median_window < 1 or self.median_window % 2 == 0:
@@ -112,8 +113,9 @@ POLICIES = {
     "baseline": CountingPolicy(1, 0.0, 1),
     "balanced": CountingPolicy(3, 0.06, 3),
     "strict": CountingPolicy(4, 0.12, 5),
+    "occlusion": CountingPolicy(3, 0.06, 3, occlusion_guard=True),
 }
-DEFAULT_PROFILE = "balanced"
+DEFAULT_PROFILE = "occlusion"
 
 def get_policy(profile: str) -> CountingPolicy:
     try:
@@ -141,6 +143,8 @@ class TrackState:
     pending_side: int = 0
     pending_count: int = 0
     pending_since: float = 0.0
+    last_box: tuple[float, float, float, float] | None = None
+    last_raw_anchor: Point | None = None
 
     def clear_pending(self):
         self.pending_side = 0
@@ -174,8 +178,62 @@ class BidirectionalCounter:
         self.in_count = 0
         self.out_count = 0
         self.ignored_updates = 0
+        self.occlusion_resets = 0
         self.states: dict[int, TrackState] = {}
         self.events: list[CrossingEvent] = []
+
+    def update_box(
+        self, track_id: int, box, point: Point, timestamp: float
+    ) -> CrossingEvent | None:
+        """Reject a line passage caused predominantly by an abrupt box-height change.
+
+        A person's detected feet can jump when obscured by another person, even
+        when the top of the box barely moves. Compare the normal displacement
+        of the raw counting anchor to that of the upper-centre. If the excess
+        displacement is large, re-establish the side instead of inventing a
+        crossing. This guard is symmetric, independent of the IN direction,
+        and only runs near the finite counting line. No pose is fabricated.
+        """
+        if not self.policy.occlusion_guard or track_id < 0:
+            return self.update(track_id, point, timestamp)
+
+        xyxy = tuple(float(v) for v in box)
+        x1, y1, x2, y2 = xyxy
+        if not all(isfinite(v) for v in xyxy) or x2 <= x1 or y2 <= y1:
+            raise ValueError("Counting box must be finite and non-empty.")
+        if not all(isfinite(v) for v in (*point, timestamp)):
+            raise ValueError("Point and timestamp must be finite.")
+
+        state = self.states.get(track_id)
+        if state is not None and timestamp <= state.last_seen:
+            return self.update(track_id, point, timestamp)
+        # Restrict the test to rapid changes; don't infer what happened
+        # during a long occlusion or sparse frame sampling.
+        if (state is not None and state.last_box is not None and
+                state.last_raw_anchor is not None and
+                0 < timestamp - state.last_seen <= 0.10 + 1e-9 and
+                self.line.crossing_direction(state.last_raw_anchor, point)):
+            px1, py1, px2, py2 = state.last_box
+            old_upper = ((px1 + px2) / 2, py1)
+            new_upper = ((x1 + x2) / 2, y1)
+            upper_motion = (self.line.signed_distance(new_upper) -
+                            self.line.signed_distance(old_upper))
+            anchor_motion = (self.line.signed_distance(point) -
+                             self.line.signed_distance(state.last_raw_anchor))
+            shape_motion = anchor_motion - upper_motion
+            height = min(y2 - y1, py2 - py1)
+            # Large, sudden scale discontinuity (>20% of body height, at
+            # least 12px) must also dominate upper body displacement.
+            if (abs(shape_motion) > max(12.0, 0.20 * height) and
+                    abs(shape_motion) > 1.5 * abs(upper_motion)):
+                self.states.pop(track_id)
+                self.occlusion_resets += 1
+
+        event = self.update(track_id, point, timestamp)
+        state = self.states[track_id]
+        state.last_box = xyxy
+        state.last_raw_anchor = point
+        return event
 
     def update(
         self,
@@ -309,7 +367,7 @@ def count_frame(counter: BidirectionalCounter, people: list[dict], timestamp: fl
     for person in people:
         tid = int(person["track_id"])
         point = anchor_for_box(person["xyxy"], person["anchor"], anchor_mode)
-        event = counter.update(tid, point, timestamp)
+        event = counter.update_box(tid, person["xyxy"], point, timestamp)
         if event is not None:
             events.append({"track_id": event.track_id, "direction": event.direction,
                            "timestamp": event.timestamp})
