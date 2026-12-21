@@ -1,0 +1,2 @@
+trackers==2.7.1
+supervision==0.34.1

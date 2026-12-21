@@ -1,0 +1,41 @@
+# Private footage and generated evaluation artifacts
+samples/
+outputs/
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.webm
+# Local model files (export or download separately)
+models/
+# Python and local environment
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+pytest-cache-files-*/
+.env
+.env.*
+!.env.example
+# Node / Vite
+node_modules/
+dist/
+*.tsbuildinfo
+# Editors / OS
+.vscode/
+.DS_Store
+Thumbs.db
+# Development tests
+backend/tests/
+tests/
+tools/test_*.py
+.pytest_cache/
+
+# Private evaluation data
+outputs/
+samples/
+eval/private/
+*.tracks.json
+*.ground-truth.json
+*.details.json

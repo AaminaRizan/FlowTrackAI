@@ -1,0 +1,6 @@
+@import '@fontsource/inter/latin-400.css';
+@import '@fontsource/inter/latin-500.css';
+@import '@fontsource/inter/latin-600.css';
+@import '@fontsource/jetbrains-mono/latin-400.css';
+:root{font-family:Inter,system-ui,sans-serif;color:#e5f1f8;background:#10171d;color-scheme:dark;font-synthesis:none;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased;--bg:#0e161c;--panel:#182229;--surface:#202c35;--border:#35434d;--muted:#9eadb9;--text:#e5f1f8;--in:#a8d4ee;--out:#e5ba79;}
+*{box-sizing:border-box}body{margin:0;min-width:320px;min-height:100vh}button,input,select{font:inherit}button{cursor:pointer}button:disabled,input:disabled,select:disabled{cursor:not-allowed;opacity:.48}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid #e5f1f8;outline-offset:3px}button{color:inherit}h1,h2,p{margin:0}button,select{border-radius:4px}select{background:var(--surface);color:var(--text);border:1px solid var(--border);padding:7px 8px}input[type=range]{accent-color:#dbe6ed}input[type=checkbox]{accent-color:#dbe6ed}.mono{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}::selection{background:#455969;color:#fff}::-webkit-scrollbar{width:7px;height:7px}::-webkit-scrollbar-thumb{background:#43525e;border-radius:4px}
