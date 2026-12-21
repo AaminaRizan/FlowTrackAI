@@ -39,3 +39,42 @@ export function crossingDirectionAt(index: ReadonlyMap<number,readonly Crossing[
   }
   return best<0?null:events[best].direction
 }
+
+// Display-only heading: which side of the line a person is walking towards,
+// from their counting anchor over the last ~0.5 s. Never used for counting.
+// Hysteresis (start at `enter`, keep until below `enter/2`) stops flicker.
+export type HeadingIndex = Map<number, Map<number, Direction>>
+export function indexHeadings(frames: Frame[], line: Line, width: number, height: number, windowSeconds = 0.5): HeadingIndex {
+  const out: HeadingIndex = new Map()
+  if (!frames.length || !width || !height) return out
+  const { normal } = pixelLine(line, width, height)
+  type Obs = { frame: number; t: number; x: number; y: number; h: number }
+  const tracks = new Map<number, Obs[]>()
+  for (const f of frames) for (const p of f.people) {
+    const a = p.counting?.anchor ?? p.anchor
+    const list = tracks.get(p.track_id) ?? []
+    list.push({ frame: f.frame_index, t: f.timestamp, x: a[0], y: a[1], h: p.xyxy[3] - p.xyxy[1] })
+    tracks.set(p.track_id, list)
+  }
+  for (const [id, obs] of tracks) {
+    let j = 0, prev: Direction | null = null
+    for (let k = 0; k < obs.length; k++) {
+      while (obs[k].t - obs[j].t > windowSeconds) j++
+      const o = obs[k], s = obs[j]
+      let heading: Direction | null = prev
+      if (o.t - s.t >= 0.15) {
+        const along = (o.x - s.x) * normal[0] + (o.y - s.y) * normal[1]
+        const enter = Math.max(4, 0.05 * o.h)
+        if (Math.abs(along) >= enter) heading = along > 0 ? 'IN' : 'OUT'
+        else if (Math.abs(along) < enter / 2) heading = null
+      }
+      prev = heading
+      if (heading) {
+        let m = out.get(o.frame)
+        if (!m) { m = new Map(); out.set(o.frame, m) }
+        m.set(id, heading)
+      }
+    }
+  }
+  return out
+}
