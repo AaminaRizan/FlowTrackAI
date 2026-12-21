@@ -1,13 +1,13 @@
 import { UserRound } from 'lucide-react'
 import type { Counts, Crossing, Person, Annotation } from '../types'
 import {timecode} from '../lib/geometry'
-export function CountingPanel({current,totals,selected,person,events,firstSeen,onClear,stale,visual}:{current:Counts|null;totals:Counts|null;selected:number|null;person:Person|undefined;events:Crossing[];firstSeen:number|undefined;onClear:()=>void;stale:boolean;visual?:Annotation}){
+export function CountingPanel({inLabel,outLabel,current,totals,selected,person,events,firstSeen,onClear,stale,visual}:{inLabel:string;outLabel:string;current:Counts|null;totals:Counts|null;selected:number|null;person:Person|undefined;events:Crossing[];firstSeen:number|undefined;onClear:()=>void;stale:boolean;visual?:Annotation}){
  return <>
  <section className="panel count-panel">
    <div className="panel-heading"><h2>Crossing count</h2><span className={'micro '+(stale?'warn':'')}>{stale?'Old line':'At playhead'}</span></div>
    <div className="counter-grid">
    {(['in','out'] as const).map(key=><div className={'counter '+key} key={key}>
-     <div className="counter-label"><i className={'track-swatch '+key} aria-hidden="true"/> {key.toUpperCase()}</div>
+     <div className="counter-label"><i className={'track-swatch '+key} aria-hidden="true"/> {key.toUpperCase()}<span className="counter-direction">{key==='in'?inLabel:outLabel}</span></div>
      <div className={'counter-number mono'+(current===null?' empty':'')}>{current===null?'--':String(current[key]).padStart(2,'0')}</div>
      <div className="counter-caption"><span>Total</span><strong className="mono">{totals===null?'—':totals[key]}</strong></div>
    </div>)}

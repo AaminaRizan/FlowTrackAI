@@ -1,15 +1,16 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
 import type {ChangeEvent, DragEvent} from 'react'
-import {ScanLine, Upload, Play, Pause, SkipBack, SkipForward, ArrowLeftRight, ChevronDown, AlertCircle, CheckCircle2, Maximize, Volume2, VolumeX, FileVideo, X, PersonStanding, Scan, Box, CircleDot, SlidersHorizontal} from 'lucide-react'
+import {ScanLine, Upload, Play, Pause, SkipBack, SkipForward, ChevronDown, AlertCircle, CheckCircle2, Maximize, Volume2, VolumeX, FileVideo, X, PersonStanding, Scan, Box, CircleDot, SlidersHorizontal} from 'lucide-react'
 import {DEFAULT_LINE,DEFAULT_LIMITS} from './types'
 import type {Line, Progress, Result, Limits, VisualKind, VisualAvailability, Boundary, ManualEvent, Direction, CounterProfile, AnchorMode, FocusRegion} from './types'
 import {startProcessing,recount,verifyDimensions} from './lib/api'
-import {frameAt,timecode,clamp} from './lib/geometry'
+import {frameAt,timecode,clamp,entryDirection} from './lib/geometry'
 import {VideoStage} from './components/VideoStage'
 import {Filmstrip} from './components/Filmstrip'
 import {ProcessingOverlay} from './components/ProcessingOverlay'
 import {CountingPanel} from './components/CountingPanel'
 import {GroundTruthPanel} from './components/GroundTruthPanel'
+import {LineControls} from './components/LineControls'
 import {useFilmstrip} from './hooks/useFilmstrip'
 import './App.css'
 
@@ -59,6 +60,10 @@ export default function App(){
  const analysisChanged=!!result&&(result.model!==model||Math.abs((result.confidence??confidence)-confidence)>1e-6||JSON.stringify(result.visuals??[])!==JSON.stringify(visuals)||JSON.stringify(result.focus_region??null)!==JSON.stringify(focusRegion)||Math.abs((result.track_activation??.35)-trackActivation)>1e-6)
  const chosenVisual=currentFrame&&selected!==null?result?.overlays?.[currentFrame.frame_index]?.find(a=>a.track_id===selected):undefined
  const durationLabel=limits.max_duration>0?(limits.max_duration/60).toFixed(1).replace(/\.0$/,'')+' min':'No fixed duration'
+ const frameW=dimensions?.width??1280,frameH=dimensions?.height??720
+ const inDir=entryDirection(line,frameW,frameH,line.entry_side),outDir=entryDirection(line,frameW,frameH,line.entry_side===1?-1:1)
+ const defaultLine=sameLine({...line,band:DEFAULT_LINE.band,counter_profile:DEFAULT_LINE.counter_profile,anchor_mode:DEFAULT_LINE.anchor_mode,entry_side:DEFAULT_LINE.entry_side},DEFAULT_LINE)
+ function applyLine(next:Line){videoRef.current?.pause();updateLine(next);void commitLine(next)}
  const toggleVisual=(kind:VisualKind)=>setVisuals(old=>old.includes(kind)?old.filter(k=>k!==kind):(['mask','pose'] as VisualKind[]).filter(k=>k===kind||old.includes(k)))
 
 
@@ -242,9 +247,10 @@ export default function App(){
         </>}
       </section>
       <aside className="inspector" aria-label="Counting controls">
-        {!manualMode&&<CountingPanel current={currentCounts} totals={totals} selected={selected} person={subject} events={filteredEvents} firstSeen={firstSeen} visual={chosenVisual} onClear={()=>setSelected(null)} stale={stale}/>}
-        <section className="panel boundary-panel"><div className="panel-heading"><h2>Counting line</h2><ScanLine size={17}/></div><p className="hint">{isProcessing?'Line locked while counting.':'Drag the ends or the line itself. The IN arrow shows the entry direction.'}</p>
-          <button className="button secondary full" disabled={!validVideo||isProcessing} onClick={()=>{videoRef.current?.pause();const next:Line={...line,entry_side:line.entry_side===1?-1:1};updateLine(next);void commitLine(next)}}><ArrowLeftRight size={15}/> Swap IN / OUT</button>
+        {!manualMode&&<CountingPanel inLabel={inDir.arrow+' '+inDir.word} outLabel={outDir.arrow+' '+outDir.word} current={currentCounts} totals={totals} selected={selected} person={subject} events={filteredEvents} firstSeen={firstSeen} visual={chosenVisual} onClear={()=>setSelected(null)} stale={stale}/>}
+        <section className="panel boundary-panel"><div className="panel-heading"><h2>Counting line</h2><ScanLine size={17}/></div><p className="hint">{isProcessing?'Line locked while counting.':'Drag the line across the entrance, doorway or path, then choose which way counts as entry.'}</p>
+          <LineControls line={line} width={frameW} height={frameH} disabled={!validVideo||isProcessing} onEntry={side=>applyLine({...line,entry_side:side})} onCoordinates={applyLine}/>
+          {!result&&!isProcessing&&validVideo&&defaultLine&&<p className="hint warn-text line-warning">The line is still in its default position. Move it to where people actually cross, or IN and OUT will not mean anything for this video.</p>}
           {!result||analysisChanged?<button className="button primary full count-action" disabled={!validVideo||isProcessing||manualMode||editingFocus} onClick={()=>void analyse()}>{isProcessing?'Counting…':result?'Run new analysis':'Count people'}</button>:<><button className="button primary full count-action" disabled={recounting||!stale||manualMode} onClick={()=>void commitLine(line)}>{recounting?'Recounting…':stale?'Recalculate counts':'Counts up to date'}</button>{recountSeconds!==undefined&&!stale&&<p className="hint mono">Recounted in {recountSeconds.toFixed(3)}s · no new inference</p>}</>}
         </section>
         <GroundTruthPanel active={manualMode} onToggle={()=>{videoRef.current?.pause();setEditingFocus(false);setManualMode(v=>!v)}} enabled={validVideo&&!isProcessing} time={time} events={manualEvents} canMark={validVideo&&!manualBoundaryChanged} boundaryChanged={manualBoundaryChanged} reviewed={manualReviewed} onReviewed={v=>{setManualReviewed(v);if(v&&!manualBoundary)setManualBoundary(boundaryOf(line))}} onMark={markManual} onRemove={id=>{setManualEvents(old=>old.filter(e=>e.id!==id));setManualReviewed(false)}} onClear={()=>{setManualEvents([]);setManualBoundary(null);setManualReviewed(false)}} onExport={exportTruth} onSeek={t=>{videoRef.current?.pause();seek(t)}}/>

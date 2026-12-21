@@ -40,3 +40,12 @@ export function crossingDirectionAt(index: ReadonlyMap<number,readonly Crossing[
   return best<0?null:events[best].direction
 }
 
+// Screen direction a person moves when crossing towards the given side.
+// Image y grows downwards, so a normal with positive y means "down".
+const ARROWS = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'] as const
+const WORDS = ['right', 'down-right', 'down', 'down-left', 'left', 'up-left', 'up', 'up-right'] as const
+export function entryDirection(line: Line, width: number, height: number, side: 1 | -1 = line.entry_side) {
+  const { normal } = pixelLine({ ...line, entry_side: side }, width, height)
+  const index = ((Math.round(Math.atan2(normal[1], normal[0]) / (Math.PI / 4)) % 8) + 8) % 8
+  return { arrow: ARROWS[index], word: WORDS[index] }
+}
